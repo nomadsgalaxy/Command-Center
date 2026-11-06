@@ -35,7 +35,8 @@
 //!                    It's placed again when a spot is applied or a krdp panel is dropped.
 //!                    Once you carry it by an edge it saves spots.home.taskbar, and that wins
 //!                    from then on. With no krdp panels it goes where follow would put it at
-//!                    startup and stays frozen there.
+//!                    startup and stays frozen there. Switching to it from follow keeps
+//!                    the bar where follow had it, saved as spots.home.taskbar.
 //!   follow           0.7 m out and 0.45 m under where you look (the bottom of the view),
 //!                    facing you. It eases after the head (yaw and pitch) a moment behind.
 //!   wrist            Along the back of the wrist you don't point with (the off hand; changing
@@ -593,6 +594,15 @@ fn gaze(m: &Mat) -> (f64, f64) {
     (yaw, s.asin().to_degrees().clamp(-PITCH, PITCH_UP))
 }
 
+/// Where fixed starts when you switch to it from `from`: follow's last place in the room, or None
+/// (fixed finds its own, `refix`).
+fn kept_from_follow(from: Mode, to: Mode, placed: Placed) -> Option<Mat> {
+    match (from, to, placed) {
+        (Mode::Follow, Mode::Fixed, Some((m, None, ..))) => Some(m),
+        _ => None,
+    }
+}
+
 /// Follow mode: the gaze (yaw, pitch) and head position the bar is placed for, easing after the head.
 #[derive(Default)]
 struct Follow {
@@ -799,9 +809,16 @@ impl Taskbar {
         config::set_setting("taskbar", serde_json::json!(m.name()))
     }
 
-    /// Switch placement now.
+    /// Switch placement now. Follow to fixed keeps the bar where follow last put it, saved as its
+    /// spot like a carry's, rather than jumping to fixed's own place.
     fn set_mode(&mut self, m: Mode) {
+        let kept = kept_from_follow(self.mode, m, self.placed);
         (self.mode, self.hold, self.placed, self.pose, self.follow) = (m, None, None, None, Follow::default());
+        if let Some(at) = kept {
+            self.pose = Some(at);
+            self.fit();
+            self.put_down();
+        }
         self.alpha = if m == Mode::Wrist { 0.0 } else { 1.0 };
         crate::overlay::Live.alpha(self.ov, self.alpha);
         crate::surface::set_anchor(self.ov, anchor_of(m));
@@ -1831,6 +1848,17 @@ mod tests {
             });
             std::fs::write(format!("{dir}/taskbar_{name}_{}x{}.rgba", f.w as usize, f.h as usize), px).unwrap();
         }
+    }
+
+    #[test]
+    fn fixed_from_follow_stays_where_follow_was() {
+        let m = panel_matrix(&follow_pose(30.0, -10.0, &[0.2, 1.6, 0.1]));
+        let placed = Some((m, None, 500, 1000));
+        assert_eq!(kept_from_follow(Mode::Follow, Mode::Fixed, placed), Some(m));
+        assert_eq!(kept_from_follow(Mode::Follow, Mode::Fixed, None), None, "never placed: fixed finds its own");
+        assert_eq!(kept_from_follow(Mode::Wrist, Mode::Fixed, placed), None, "only follow's place is kept");
+        assert_eq!(kept_from_follow(Mode::Follow, Mode::Wrist, placed), None);
+        assert_eq!(kept_from_follow(Mode::Follow, Mode::Fixed, Some((m, Some(Dev::Head), 500, 1000))), None, "on a device, not in the room");
     }
 
     #[test]
