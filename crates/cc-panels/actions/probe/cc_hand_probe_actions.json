@@ -1,0 +1,64 @@
+{
+  "default_bindings": [
+    {
+      "controller_type": "frame_controller",
+      "binding_url": "bindings_frame_controller.json"
+    }
+  ],
+  "action_sets": [
+    {
+      "name": "/actions/hands",
+      "usage": "single"
+    }
+  ],
+  "actions": [
+    {
+      "name": "/actions/hands/in/hand_left",
+      "type": "skeleton",
+      "skeleton": "/skeleton/hand/left"
+    },
+    {
+      "name": "/actions/hands/in/hand_right",
+      "type": "skeleton",
+      "skeleton": "/skeleton/hand/right"
+    },
+    {
+      "name": "/actions/hands/in/pose_left",
+      "type": "pose"
+    },
+    {
+      "name": "/actions/hands/in/pose_right",
+      "type": "pose"
+    },
+    {
+      "name": "/actions/hands/in/a",
+      "type": "boolean"
+    },
+    {
+      "name": "/actions/hands/in/b",
+      "type": "boolean"
+    },
+    {
+      "name": "/actions/hands/in/x",
+      "type": "boolean"
+    },
+    {
+      "name": "/actions/hands/in/stick",
+      "type": "vector2"
+    }
+  ],
+  "localization": [
+    {
+      "language_tag": "en_US",
+      "/actions/hands": "Command Center hand probe",
+      "/actions/hands/in/hand_left": "Left hand",
+      "/actions/hands/in/hand_right": "Right hand",
+      "/actions/hands/in/pose_left": "Left pose",
+      "/actions/hands/in/pose_right": "Right pose",
+      "/actions/hands/in/a": "A",
+      "/actions/hands/in/b": "B",
+      "/actions/hands/in/x": "X",
+      "/actions/hands/in/stick": "Right stick"
+    }
+  ]
+}
