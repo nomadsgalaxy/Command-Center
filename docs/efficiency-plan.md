@@ -226,12 +226,14 @@ I wrote it during the audit, and it lives in the repo now as `tools/ccpower.sh`
 
 ## Memory (2026-12-12)
 
-The Frame has 15 GB, and the Desktop session (`cc-desktop`) held 2.4 GB of it after 2.5 hours:
-1.4 GB anonymous, 0.8 GB shared, plus 0.85 GB swapped out. Plasma's shell was the biggest single
-process at 653 MB PSS, and `tools/ccmem.sh` showed why: 51 glibc malloc arenas with 307 MB resident
-in them. glibc gives threads their own 64 MB arenas (up to eight a core) and rarely hands freed
-memory back from them.
+The Frame has 15 GB, and the Desktop session (`cc-desktop`) held 2.4 GB of it after 2.5 hours,
+plus 0.85 GB swapped out. Plasma's shell was the biggest single process we start, at 310 to 653 MB
+PSS depending on when you look (the kernel swaps parts of it out), and `tools/ccmem.sh` shows 41
+glibc malloc heaps in it with 80 MB resident. glibc gives threads their own 64 MB heaps (up to
+eight a core) and rarely hands freed memory back from them.
 
-- **`MALLOC_ARENA_MAX=2`** for the whole session (`cc-home` `SESSION_ENV`). Expect plasmashell's
-  arenas to drop to 2 and most of those 307 MB to go. Check it with `tools/ccmem.sh` about two
-  hours after opening the Desktop, next to the baseline in `tools/README.md`.
+- **`MALLOC_ARENA_MAX=2`** for Plasma and everything it starts (`cc-home` `plasma()`). KWin and
+  Xwayland drop it, because KWin has `cap_sys_nice` and glibc ignores the variable for it. Expect
+  plasmashell's heaps to read 2, and up to most of those 80 MB to go. Judge it on plasmashell's
+  PSS plus swap with `tools/ccmem.sh`, at the same age and with the same windows as the baseline
+  in `tools/README.md`.

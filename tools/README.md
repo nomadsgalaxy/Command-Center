@@ -105,8 +105,8 @@ The `ccpanels_wakes_s` column in ccpower.sh should drop by at least 150.
 tools/ccmem.sh [LABEL]
 ```
 
-It prints one line per process in `cc-desktop`, plus cc-panels: its PSS and swapped memory in MB, how many glibc malloc arenas it has, and how many MB of those arenas are resident. The last lines are the totals and the `cc-desktop` cgroup's own count, which also has page cache and shared memory in it. KWin runs with capabilities, so its `/proc` files can't be read and it isn't listed.
+It prints one line per process in `cc-desktop`, plus cc-panels: its PSS and swapped memory in MB, how many glibc malloc heaps (arenas) it has, and how many MB of those heaps are resident. A heap is one 64 MB mapping that shows in smaps as the part in use (`rw-p`) and the part it hasn't grown into (`---p`), so the script pairs them. The last lines are the totals and the `cc-desktop` cgroup's own count, which also has page cache and shared memory in it. KWin runs with capabilities, so its `/proc` files can't be read and it isn't listed.
 
-Compare runs that are the same age: memory grows over a session, so a fresh Desktop next to one that's been open for hours tells you nothing. I take one about two hours after opening the Desktop, with the same windows open.
+Judge a change by PSS plus swap, and compare runs that are the same age with the same windows open: memory grows over a session, and the kernel swaps parts of it out under pressure, so one reading moves a lot. On 2026-12-12 plasmashell read 653 MB PSS plus 44 MB swapped at 2.5 h, and 310 MB plus 78 MB swapped 20 minutes later with nothing closed on purpose.
 
-The baseline on 2026-12-12, 2.5 h after opening, with Orca and 1Password open: plasmashell 653 MB PSS plus 44 MB swapped, with 51 arenas holding 307 MB; everything listed 1355 MB plus 704 MB swapped; the cgroup 2364 MB.
+The baseline on 2026-12-12 at 18:03, 2 h 50 min after opening, with Orca and 1Password open: plasmashell 310 MB PSS plus 78 MB swapped, 41 heaps with 80 MB resident; everything listed 2145 MB plus 778 MB swapped (Orca's own windows are about 1.1 GB of that); the cgroup 3586 MB plus 955 MB swapped.
