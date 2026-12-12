@@ -280,12 +280,13 @@ impl Client {
 }
 
 /// Why a connect failed. A refusal comes from a machine that's up, so the agent isn't running;
-/// a timeout or no route (no ARP answer on the LAN) means nothing's there, which for a paired
-/// host is most likely sleep.
+/// a timeout or no route to the host (no ARP answer on the LAN) means nothing's there, which for
+/// a paired host is most likely sleep. No route to the network is the Frame's own problem (its
+/// Wi-Fi dropped), so that isn't counted, or every machine would look asleep at once.
 fn connect_error(e: std::io::Error) -> Error {
     use std::io::ErrorKind as K;
     match e.kind() {
-        K::TimedOut | K::HostUnreachable | K::NetworkUnreachable => Error::Away(e.to_string()),
+        K::TimedOut | K::HostUnreachable => Error::Away(e.to_string()),
         _ => Error::Unreachable(e.to_string()),
     }
 }
@@ -311,10 +312,12 @@ mod tests {
     #[test]
     fn nothing_answering_is_away_and_a_refusal_isnt() {
         use std::io::{Error as E, ErrorKind as K};
-        for k in [K::TimedOut, K::HostUnreachable, K::NetworkUnreachable] {
+        for k in [K::TimedOut, K::HostUnreachable] {
             assert!(matches!(connect_error(E::from(k)), Error::Away(_)), "{k:?}");
         }
-        assert!(matches!(connect_error(E::from(K::ConnectionRefused)), Error::Unreachable(_)));
+        for k in [K::ConnectionRefused, K::NetworkUnreachable] {
+            assert!(matches!(connect_error(E::from(k)), Error::Unreachable(_)), "{k:?}: the host is up, or the Frame is off the network");
+        }
     }
 
     #[test]

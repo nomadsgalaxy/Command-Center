@@ -137,9 +137,10 @@ doesn't count as a try, per M1: only a wrong key does). Binary values are base64
      "monitors":[{"index":i, "output":"DP-1", "width":W, "height":H, "port":3400+10k+i}],
      "mac":"0a:1b:2c:3d:4e:5f"}`
    - `mac` (since 2026-12) is the MAC address of the host's network card on its default route,
-     so the Frame can wake it with Wake-on-LAN. It's optional: an older host doesn't send it,
+     so the Frame can wake it with Wake-on-LAN. When that route is on a bridge, a VLAN or a bond,
+     it's the physical card in it or under it, since a sleeping card only knows its own address. It's optional: an older host doesn't send it,
      and a host that can't tell leaves it out. F refuses a reply whose `mac` isn't six lower-case
-     hex pairs joined by `:`.
+     hex pairs joined by `:`, or is a multicast or broadcast address.
    - **Certificate pinning (H2):** F stores `cert_sha256` with the host
      (`trusted-hosts/<host>.json`), and cc-panels checks it on every connect to that machine
      (FreeRDP `CertificateAcceptedFingerprints`, set per machine), refusing any other certificate.

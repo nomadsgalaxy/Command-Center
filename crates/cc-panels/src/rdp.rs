@@ -428,9 +428,17 @@ pub fn host_health(status: &serde_json::Value, index: u32) -> u8 {
 /// Sets what the host says of p's server, with a notification when that changes (notify.rs).
 fn set_health(p: &Panel, h: u8) {
     let was = p.host_health.swap(h, Relaxed);
-    if let Some(t) = health_note(&p.v.name, was, h) {
-        crate::notify::send(&format!("health {}", p.v.name), &t);
+    if let Some((subject, t)) = health_notice(&p.v.name, &crate::config::machine_name(&p.v), was, h) {
+        crate::notify::send(&subject, &t);
     }
+}
+
+/// The notification for a monitor's health going from was to now: its subject and text. Asleep
+/// is the whole machine's, so to and from it the note names the machine under one subject, and
+/// notify.rs drops the same text from its other monitors (no news), so it's one note per machine.
+fn health_notice(monitor: &str, machine: &str, was: u8, now: u8) -> Option<(String, String)> {
+    let name = if HOST_ASLEEP == now || HOST_ASLEEP == was { machine } else { monitor };
+    health_note(name, was, now).map(|t| (format!("health {name}"), t))
 }
 
 /// What to say when a monitor's host health goes from was to now, if anything.
@@ -603,7 +611,9 @@ pub fn run(p: &'static Panel) {
                     eprintln!("{}: session start: {why}; its own port {}", p.v.name, p.v.port);
                 }
                 if why == "asleep" {
-                    set_health(p, HOST_ASLEEP); // nothing there to ask why
+                    if p.live() {
+                        set_health(p, HOST_ASLEEP); // nothing there to ask why (and not after a Disconnect, which cleared it)
+                    }
                 } else {
                     ask_health(p, &mut asked);
                 }
@@ -1042,6 +1052,11 @@ mod tests {
         assert_eq!(health_note("desk", HOST_DEGRADED, HOST_OK).as_deref(), Some("desk is back."));
         assert!(health_note("desk", HOST_OK, HOST_ASLEEP).is_some_and(|t| t.contains("asleep or off")));
         assert_eq!(health_note("desk", HOST_ASLEEP, HOST_OK).as_deref(), Some("desk is back."), "woken");
+        // a machine's two monitors falling asleep say the same thing under one subject, so one note
+        let (a, b) = (health_notice("desk-dp-1", "desk", HOST_OK, HOST_ASLEEP), health_notice("desk-dp-3", "desk", HOST_OK, HOST_ASLEEP));
+        assert!(a.as_ref().is_some_and(|(s, t)| s == "health desk" && t.starts_with("desk: ")) && a == b, "{a:?} {b:?}");
+        assert_eq!(health_notice("desk-dp-1", "desk", HOST_ASLEEP, HOST_OK), health_notice("desk-dp-3", "desk", HOST_ASLEEP, HOST_OK));
+        assert_eq!(health_notice("desk-dp-1", "desk", HOST_OK, HOST_DOWN).unwrap().0, "health desk-dp-1", "a server is a monitor's own");
         assert_eq!(host_health(&serde_json::json!({"ok": true}), 0), HOST_OK, "an older agent says nothing");
     }
 }

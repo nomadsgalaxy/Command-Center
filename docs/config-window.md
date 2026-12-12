@@ -26,8 +26,9 @@ server again right away.
 **2026-12-12. Asleep, and waking it.** When nothing answers at a paired machine's address at all
 (the connection times out, or there's no route to it), it isn't a broken server, it's a machine
 that's asleep or switched off. The host column says **asleep or off** and you get one
-notification. A machine that's up but not running its agent refuses the connection instead, so it
-doesn't show as asleep.
+notification for the machine, however many monitors it has. A machine that's up but not running
+its agent refuses the connection instead, so it doesn't show as asleep, and neither does every
+machine at once when the Frame itself is off the network. Disconnect clears it.
 
 Pairing now hands over the host's MAC address (docs/pairing.md), and the Frame keeps it in
 `trusted-hosts/<id>.json`. For a machine that has one, Connect sends a Wake-on-LAN packet first

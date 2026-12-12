@@ -894,6 +894,8 @@ pub fn place_remote(p: &Panel) -> (Pose, bool) {
 /// RDP thread woken from its wait. It ends within a second (main.rs joins it). Connect starts fresh.
 pub fn disconnect(p: &Panel) {
     p.set_live(false);
+    // asleep only matters while it's trying: disconnected, its row goes back to the host's name
+    let _ = p.host_health.compare_exchange(rdp::HOST_ASLEEP, rdp::HOST_OK, Relaxed, Relaxed);
     crate::overlay::Live.hide(p.overlay);
     rdp::poke(p);
     eprintln!("{}: disconnecting", p.v.name);
@@ -1409,6 +1411,19 @@ fn run() -> Result<(), String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn disconnecting_forgets_asleep_but_not_a_down_server() {
+        let _vr = crate::trace::fake_vr();
+        let v = config::Viewer { name: "desk-dp-1".into(), ..Default::default() };
+        let p = Panel::new(0, v, Source::Rdp, grab::REMOTE, None).unwrap();
+        p.host_health.store(rdp::HOST_ASLEEP, Relaxed);
+        disconnect(&p);
+        assert_eq!((p.live(), p.host_health.load(Relaxed)), (false, rdp::HOST_OK));
+        p.host_health.store(rdp::HOST_DOWN, Relaxed);
+        disconnect(&p);
+        assert_eq!(p.host_health.load(Relaxed), rdp::HOST_DOWN, "the host said so, and it still holds");
+    }
 
     #[test]
     fn the_headset_off_gives_the_mice_and_keyboards_back() {

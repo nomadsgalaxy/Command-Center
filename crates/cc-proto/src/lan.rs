@@ -25,9 +25,10 @@ pub fn route_source() -> Option<[u8; 4]> {
 }
 
 /// A MAC address the way `ip` prints it: six lower-case hex pairs joined by ':'. It ends up in
-/// trusted-hosts, so anything else is refused.
+/// trusted-hosts, so anything else is refused, and so is a multicast or broadcast one (the first
+/// byte's low bit), which no network card has as its own and would wake something else.
 pub fn mac_ok(mac: &str) -> bool {
-    mac.len() == 17 && mac.split(':').all(|b| b.len() == 2 && b.chars().all(|c| c.is_ascii_digit() || ('a'..='f').contains(&c)))
+    mac.len() == 17 && mac.split(':').all(|b| b.len() == 2 && b.chars().all(|c| c.is_ascii_digit() || ('a'..='f').contains(&c))) && u8::from_str_radix(&mac[..2], 16).is_ok_and(|b| b & 1 == 0)
 }
 
 /// The Wake-on-LAN magic packet for `mac`: six 0xff bytes, then the MAC 16 times.
@@ -71,7 +72,7 @@ mod tests {
         let p = magic("0a:1b:2c:3d:4e:5f").unwrap();
         assert_eq!((p.len(), &p[..6]), (102, &[0xff; 6][..]));
         assert!(p[6..].chunks(6).all(|c| c == [0x0a, 0x1b, 0x2c, 0x3d, 0x4e, 0x5f]));
-        for bad in ["", "0a:1b:2c:3d:4e", "0A:1B:2C:3D:4E:5F", "0a-1b-2c-3d-4e-5f", "0a:1b:2c:3d:4e:5g", "0a:1b:2c:3d:4e:5f:00"] {
+        for bad in ["", "0a:1b:2c:3d:4e", "0A:1B:2C:3D:4E:5F", "0a-1b-2c-3d-4e-5f", "0a:1b:2c:3d:4e:5g", "0a:1b:2c:3d:4e:5f:00", "ff:ff:ff:ff:ff:ff", "01:00:5e:00:00:fb"] {
             assert!(magic(bad).is_none() && !mac_ok(bad), "{bad}");
         }
     }

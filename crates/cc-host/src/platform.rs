@@ -44,12 +44,22 @@ pub trait Platform: Send + Sync {
     }
 }
 
-/// The MAC of the interface holding `ip`, from `ip -j addr show`'s JSON. None if no interface has
-/// it, or its address isn't a plain MAC (a tunnel's, say).
+/// The MAC to wake the host holding `ip` by, from `ip -d -j addr show`'s JSON: the network card's.
+/// When `ip` is on a virtual interface (`linkinfo.info_kind`: a bridge, a VLAN, a bond), that's
+/// the physical card in it (`master`) or under it (`link`), since a sleeping card only knows its
+/// own address. None if no interface has `ip`, or what it finds isn't a plain MAC (a tunnel's).
 pub fn mac_of(ip_json: &str, ip: &str) -> Option<String> {
     let v: Value = serde_json::from_str(ip_json).ok()?;
-    let iface = v.as_array()?.iter().find(|i| i["addr_info"].as_array().is_some_and(|a| a.iter().any(|a| a["local"] == ip)))?;
-    iface["address"].as_str().filter(|m| cc_proto::lan::mac_ok(m)).map(str::to_owned)
+    let all = v.as_array()?;
+    let iface = all.iter().find(|i| i["addr_info"].as_array().is_some_and(|a| a.iter().any(|a| a["local"] == ip)))?;
+    let physical = |i: &&Value| i["linkinfo"]["info_kind"].is_null();
+    let card = if physical(&iface) {
+        iface
+    } else {
+        let name = &iface["ifname"];
+        all.iter().filter(physical).find(|i| i["master"] == *name || iface["link"] == i["ifname"]).unwrap_or(iface)
+    };
+    card["address"].as_str().filter(|m| cc_proto::lan::mac_ok(m)).map(str::to_owned)
 }
 
 /// CLOCK_MONOTONIC right now, in seconds. systemd's monotonic timestamps use the same clock.
@@ -92,7 +102,7 @@ impl Platform for Linux {
         // shortcut: the default route's card, the one the key screen's address is on; a host the
         // Frame reaches through another card (wired and Wi-Fi both up) gets the wrong one
         let ip = std::net::Ipv4Addr::from(cc_proto::lan::route_source()?).to_string();
-        mac_of(&run("ip", &["-j", "addr", "show"]), &ip)
+        mac_of(&run("ip", &["-d", "-j", "addr", "show"]), &ip)
     }
     fn systemctl(&self, args: &[&str]) -> String {
         let mut a = vec!["--user"];
@@ -374,5 +384,14 @@ mod tests {
         assert_eq!(super::mac_of(ip, "10.8.0.2"), None, "a tunnel has no MAC");
         assert_eq!(super::mac_of(ip, "192.168.1.99"), None);
         assert_eq!(super::mac_of("junk", "192.168.1.20"), None);
+        // on a bridge: the wired card in it, not the bridge or a VM's tap
+        let br = r#"[{"ifname": "br0", "address": "6e:00:00:00:00:01", "linkinfo": {"info_kind": "bridge"}, "addr_info": [{"local": "192.168.1.20"}]},
+                     {"ifname": "vnet0", "address": "fe:54:00:00:00:02", "master": "br0", "linkinfo": {"info_kind": "tun", "info_slave_kind": "bridge"}, "addr_info": []},
+                     {"ifname": "enp5s0", "address": "0a:1b:2c:3d:4e:5f", "master": "br0", "linkinfo": {"info_slave_kind": "bridge"}, "addr_info": []}]"#;
+        assert_eq!(super::mac_of(br, "192.168.1.20").as_deref(), Some("0a:1b:2c:3d:4e:5f"));
+        // a VLAN: the card it sits on
+        let vlan = r#"[{"ifname": "enp5s0", "address": "0a:1b:2c:3d:4e:5f", "addr_info": []},
+                       {"ifname": "enp5s0.20", "link": "enp5s0", "address": "0a:1b:2c:3d:4e:5f", "linkinfo": {"info_kind": "vlan"}, "addr_info": [{"local": "10.20.0.5"}]}]"#;
+        assert_eq!(super::mac_of(vlan, "10.20.0.5").as_deref(), Some("0a:1b:2c:3d:4e:5f"));
     }
 }
