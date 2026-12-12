@@ -251,3 +251,23 @@ session's own config (`SESSION_CONFIG` in `crates/cc-home/src/session.rs`):
   check 20 s after every open). It's what says a Flatpak update is waiting, and I decided on
   2026-12-12 that I don't need that pop-up in the Desktop. Discover itself still shows updates
   when you open it. Same `Hidden=true` override, for `org.kde.discover.notifier.desktop`.
+
+## The main loop idles while a card only sits there (2026-12-12)
+
+Live on 2026-12-12, every five-second status line for minutes read `loop: 72.2 ticks/s, 100% at
+72 Hz; last kept there by a card (near, fading) or carrying`, even with the pointer asleep. A card
+counted as moving whenever it was wanted, so a laser resting near a panel, or one that had just
+left it (LINGER, or HOLD's 20 s when no FocusLeave comes), held the loop at the display's rate
+with nothing on screen changing. The main thread was at 2.8% of a core and 147 wakes a second.
+
+Now a card keeps the display's rate only while it's carried or resized, while it fades, or while a
+laser's events arrive on it (`grab.rs` `card_keeps_rate` and `card_input`). main.rs then holds the
+rate for HOLD (500 ms) after the last of those, so a laser moving across a card's buttons still
+lights them at the display's rate. A laser that comes to rest leaves the loop on its 40 ms idle
+tick, and the first hover after that shows up to one idle tick (40 ms) late. The pointer, a laser
+on a panel's picture and everything else in main.rs' list keep the rate as before.
+
+**Check it:** with the Desktop open, the mouse asleep and a controller's laser resting on a card,
+the status line should read well under 100% at the display's rate, and `tools/pthr.sh <pid> 30`
+should show the main thread near 25 wakes a second instead of about 147. Move the laser over a
+card's buttons: the highlight should follow as before.

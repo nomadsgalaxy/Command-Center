@@ -1353,7 +1353,7 @@ fn run() -> Result<(), String> {
             // a panel you're looking at shows every frame its stream sends. Uploads happen once a
             // tick, and idle ticks capped watched screens at 25 frames/s (live: "a little choppier")
             (panels().iter().any(|p| p.live() && p.level() == attention::Level::Full), "a panel looked at"),
-            (grab.moving(), "a card (near, fading) or carrying"),
+            (grab.moving(), "a card (a laser on it, fading) or carrying"),
             (bar.moving(), "the taskbar"),
             (machines.moving(), "the Machines window"),
             (prefs.moving(), "the Preferences window"),

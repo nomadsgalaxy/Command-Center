@@ -242,6 +242,15 @@ fn hovered(kind: crate::events::PointerKind, part: Option<Part>, was: Option<Par
     }
 }
 
+/// Whether slot i's card keeps main.rs at the display's rate this tick: while it's carried or
+/// resized, or while it fades in or out. A card that's just shown, with a laser resting near it
+/// or the mouse's cursor on its panel, doesn't: nothing on it changes, so the 40 ms idle tick is
+/// enough (live, 2026-12-12: a shown card held 72 ticks a second for minutes, 147 wakes/s). A laser
+/// working the card (poll_cards) brings the rate back, and keeps it for main.rs' HOLD after.
+fn card_keeps_rate(carried: bool, fade_before: f32, fade_after: f32) -> bool {
+    carried || fade_before != fade_after
+}
+
 /// The part of a card (for a w × h picture) at (u, v) from the picture's middle, held the same
 /// way as prefs.rs held(). A button, the bar or a corner counts where it actually is. On the
 /// plain frame (or the picture) within HOLD_SLOP frames of the part it was on, it stays on that
@@ -985,6 +994,7 @@ pub struct Grab {
     dim_gen: u32,               // the theme the backdrop was painted for
     painted: Option<Instant>,   // when paint_order last ran (None: run it now)
     moving: bool,               // something moved or faded this frame, so main.rs keeps the display's rate
+    card_input: bool,           // a laser's event on a card since the last tick (poll_cards)
     pub released: Vec<Dev>,     // devices whose button came up on a panel or card this frame (a hold that started on the taskbar)
     extra: Option<Extra>,       // the window in the slot after the panels', while it's open
     scanned: Vec<Option<Pose>>, // each panel's aligned place (home.json "scanned"), reread every second
@@ -1163,6 +1173,7 @@ impl Grab {
             dim_gen: u32::MAX,
             painted: None,
             moving: false,
+            card_input: false,
             released: Vec::new(),
             extra: None,
             scanned: Vec::new(),
@@ -1375,6 +1386,7 @@ impl Grab {
                 while let Some(ev) = crate::poll::Live.next(p.card) {
                     use crate::events::{Button, PointerKind as P, SurfaceEvent as S};
                     let S::Pointer(pe) = ev else { continue };
+                    self.card_input = true; // a hover can change, so main.rs takes the display's rate
                     let part = self.card_part(i, (pe.x, pe.y), k);
                     match pe.kind {
                         P::Move | P::Enter | P::Leave => {
@@ -1721,7 +1733,7 @@ impl Grab {
     /// The carrying, resizing and bending: each held panel follows its device or laser, and a
     /// device that's gone untracked for LOST puts it down.
     fn carry(&mut self, k: &mut Kvm, s: &mut impl Stage, now: Instant) {
-        self.moving = self.drags.iter().any(Option::is_some);
+        self.moving = self.drags.iter().any(Option::is_some) || std::mem::take(&mut self.card_input);
         for i in 0..self.drags.len() {
             if self.drags[i].is_some() {
                 continue;
@@ -1906,7 +1918,7 @@ impl Grab {
                     }
                 }
             }
-            self.moving |= want || self.fade[i] != before;
+            self.moving |= card_keeps_rate(self.drags[i].is_some(), before, self.fade[i]);
             if self.fade[i] != before || want || first || dim {
                 crate::overlay::Live.alpha(p.card, if dim { 0.0 } else { self.fade[i] });
             }
@@ -2274,6 +2286,16 @@ fn in_front(a: &Placement, ga: f64, b: &Placement, gb: f64, eye: &[f64; 3]) -> b
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A card that's only shown lets the loop idle; carrying it or a fade keeps the display's rate.
+    #[test]
+    fn a_shown_card_lets_the_loop_idle() {
+        assert!(!card_keeps_rate(false, 1.0, 1.0), "shown and still");
+        assert!(!card_keeps_rate(false, 0.0, 0.0), "gone");
+        assert!(card_keeps_rate(false, 1.0, 1.0 - FADE_OUT), "fading out");
+        assert!(card_keeps_rate(false, 0.0, FADE_IN), "fading in");
+        assert!(card_keeps_rate(true, 1.0, 1.0), "carried");
+    }
 
     #[test]
     fn any_corner_resizes_about_the_centre() {
