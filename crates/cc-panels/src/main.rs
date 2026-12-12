@@ -559,6 +559,18 @@ fn steamvr_events(machines: &mut control::machines::Machines, grab: &mut grab::G
     events
 }
 
+/// Whether the mice and keyboards go back to the Frame (kvm.rs `set_yielded`), and why. A game
+/// takes them (or choosing Steam / game on the dashboard tab, `chosen`), and so does taking the
+/// headset off: nobody's at the Desktop, so it holds nothing, and they come back once it's worn.
+fn input_owner(game: bool, chosen: bool, on_head: bool) -> (bool, &'static str) {
+    match (game, chosen, on_head) {
+        (true, _, _) => (true, "game running"),
+        (_, true, _) => (true, "Steam / game chosen on the dashboard tab"),
+        (_, _, false) => (true, "headset off"),
+        _ => (false, "no game, headset on"),
+    }
+}
+
 /// A real controller's button was pressed, so it's the primary device now.
 fn controller_pressed() {
     let mut k = crate::kvm::lock();
@@ -1184,23 +1196,26 @@ fn run() -> Result<(), String> {
         hand.step(bar.game(), handoff::flat_game(), dashtab.selected());
         let seen = attention::Seen { hidden: HIDDEN.load(Relaxed), game: hand.playing(), on_head, head, gaze: gaze_ray };
         attend(&mut att, &seen, &grab, now);
-        // click to type: the Desktop hidden or a game starting gives the keyboards back, once on the change
-        let away = seen.hidden || seen.game;
+        // click to type: the Desktop hidden, a game starting or the headset off gives the keyboards back, once on the change
+        let away = seen.hidden || seen.game || !on_head;
         if away && !was_away {
-            crate::kvm::lock().set_engaged(false, if seen.hidden { "Desktop hidden" } else { "game running" });
+            crate::kvm::lock().set_engaged(
+                false,
+                if seen.hidden {
+                    "Desktop hidden"
+                } else if seen.game {
+                    "game running"
+                } else {
+                    "headset off"
+                },
+            );
         }
         // A game: Command Center steps aside. The mice go to it as well as the keyboards (the line
         // above), every panel hides, and the panels are paused (attention.rs), until it ends, or
         // until you take it back on the dashboard tab (control/dashtab.rs). Choosing "Steam / game"
         // there gives the input away without a game too, but leaves the panels showing.
-        let why = if seen.game {
-            "game running"
-        } else if hand.yielded() {
-            "Steam / game chosen on the dashboard tab"
-        } else {
-            "no game"
-        };
-        crate::kvm::lock().set_yielded(hand.yielded(), why);
+        let (yielded, why) = input_owner(seen.game, hand.yielded(), on_head);
+        crate::kvm::lock().set_yielded(yielded, why);
         match hand.panels(HIDDEN.load(Relaxed)) {
             Some(false) => {
                 control::show_panels(false);
@@ -1394,6 +1409,14 @@ fn run() -> Result<(), String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_headset_off_gives_the_mice_and_keyboards_back() {
+        assert_eq!(input_owner(false, false, true), (false, "no game, headset on"));
+        assert_eq!(input_owner(false, false, false), (true, "headset off"));
+        assert_eq!(input_owner(true, false, false), (true, "game running"), "a game says so first");
+        assert!(input_owner(false, true, true).0);
+    }
 
     /// What a test's `close_desktop` was asked (it doesn't write the file or set QUIT).
     pub static CLOSED: std::sync::Mutex<Vec<String>> = std::sync::Mutex::new(Vec::new());

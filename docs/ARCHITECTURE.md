@@ -89,7 +89,7 @@ root. When this file and the code disagree, the code wins, and this file should 
 | `osk.rs` | SteamVR's keyboard for typing to a panel from a controller (the card's keyboard button), and the key strip with the keys it lacks. |
 | `notify.rs` | Notifications: pairing results, errors and host health, sent to org.freedesktop.Notifications on the Frame's main user bus (thread `cc-notify`), rate-limited, with SteamVR's toast as the fallback. |
 | `back.rs` | Dim backs for panels seen from behind, one flat overlay each. |
-| `kvm.rs` | Our mice and keyboards (evdev grab, `input_loop` thread `cc-input`): the 3D pointer ray (`mv`, `land`), click to type (`set_engaged`, `type_to`), Right Ctrl chords, gaze lock, text fields for the control windows. |
+| `kvm.rs` | Our mice and keyboards (evdev grab, `input_loop` thread `cc-input`): the 3D pointer ray (`mv`, `land`), click to type (`set_engaged`, `type_to`), Right Ctrl chords, gaze lock, text fields for the control windows. Given back to the Frame under a game or with the headset off (`set_yielded`, main.rs `input_owner`). |
 | `laser.rs` | The SteamVR laser off our panels: which hand to lease, raw-space poses, the lease protocol to cc_pointer (`lease_thread`, thread `cc-lease`), `Beam` for the dot. |
 | `gaze.rs` | Eye tracking through the eyetracking action (which panel you look at), at action set priority 0. It logs once if valid samples stop. |
 | `handoff.rs` | Stepping aside for a game, VR or 2D: the thread that spots a 2D Steam game from gamescope's X server, and `Handoff`, the state the main loop asks every tick (who has the input, when the panels hide and come back). |
