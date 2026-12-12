@@ -237,3 +237,17 @@ eight a core) and rarely hands freed memory back from them.
   plasmashell's heaps to read 2, and up to most of those 80 MB to go. Judge it on plasmashell's
   PSS plus swap with `tools/ccmem.sh`, at the same age and with the same windows as the baseline
   in `tools/README.md`.
+
+Three processes in the Desktop session aren't worth their memory, so `cc-home` stops them in the
+session's own config (`SESSION_CONFIG` in `crates/cc-home/src/session.rs`):
+
+- **KRunner's file search** (`baloorunner`, 54 MB PSS when it was running): it searches Baloo's
+  index, which this session turns off. `krunnerrc [Plugins] baloosearchEnabled=false`.
+- **The global-menu proxy** (`gmenudbusmenuproxy`, 16 MB PSS plus 31 MB swapped): it feeds a global
+  menu applet, and the Desktop's panel doesn't have one. An `autostart/gmenudbusmenuproxy.desktop`
+  with `Hidden=true` hides the one in `/etc/xdg/autostart`.
+
+- **Discover's update notifier** (`DiscoverNotifier`, 28 MB PSS plus 71 MB swapped, and an update
+  check 20 s after every open). It's what says a Flatpak update is waiting, and I decided on
+  2026-12-12 that I don't need that pop-up in the Desktop. Discover itself still shows updates
+  when you open it. Same `Hidden=true` override, for `org.kde.discover.notifier.desktop`.
