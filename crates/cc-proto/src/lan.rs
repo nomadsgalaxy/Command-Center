@@ -1,6 +1,9 @@
 //! The host's LAN address, which its key screen shows as tags and the Frame reads back (docs/pairing.md 3).
 //! The address is only where to connect; the key is still the secret and the pairing handshake still
 //! gives the host's pinned key. So all that's checked is that it's a private IPv4 address.
+//!
+//! It also wakes a sleeping host: the host hands over its MAC address at pairing (`mac`), and the
+//! Frame sends it a Wake-on-LAN magic packet (`wake`).
 use std::net::{Ipv4Addr, UdpSocket};
 
 /// True for RFC 1918's 10/8, 172.16/12 and 192.168/16, and nothing else (not link-local, CGNAT or loopback).
@@ -21,6 +24,29 @@ pub fn route_source() -> Option<[u8; 4]> {
     }
 }
 
+/// A MAC address the way `ip` prints it: six lower-case hex pairs joined by ':'. It ends up in
+/// trusted-hosts, so anything else is refused.
+pub fn mac_ok(mac: &str) -> bool {
+    mac.len() == 17 && mac.split(':').all(|b| b.len() == 2 && b.chars().all(|c| c.is_ascii_digit() || ('a'..='f').contains(&c)))
+}
+
+/// The Wake-on-LAN magic packet for `mac`: six 0xff bytes, then the MAC 16 times.
+pub fn magic(mac: &str) -> Option<Vec<u8>> {
+    let b: Vec<u8> = mac.split(':').map(|h| u8::from_str_radix(h, 16)).collect::<Result<_, _>>().ok()?;
+    mac_ok(mac).then(|| [0xff; 6].into_iter().chain(b.iter().copied().cycle().take(6 * 16)).collect())
+}
+
+/// Sends the magic packet to the LAN's broadcast address on port 9 (discard), where a sleeping
+/// network card listens for it.
+/// shortcut: the limited broadcast goes out the Frame's default route only, so a host on another
+/// subnet or behind a router won't hear it; add a directed broadcast if that ever matters.
+pub fn wake(mac: &str) -> std::io::Result<()> {
+    let packet = magic(mac).ok_or_else(|| std::io::Error::new(std::io::ErrorKind::InvalidInput, "not a MAC address"))?;
+    let s = UdpSocket::bind("0.0.0.0:0")?;
+    s.set_broadcast(true)?;
+    s.send_to(&packet, "255.255.255.255:9").map(|_| ())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -38,5 +64,15 @@ mod tests {
     #[test]
     fn the_route_source_is_private_or_nothing() {
         assert!(route_source().is_none_or(private_v4));
+    }
+
+    #[test]
+    fn a_magic_packet_is_six_ffs_then_the_mac_16_times() {
+        let p = magic("0a:1b:2c:3d:4e:5f").unwrap();
+        assert_eq!((p.len(), &p[..6]), (102, &[0xff; 6][..]));
+        assert!(p[6..].chunks(6).all(|c| c == [0x0a, 0x1b, 0x2c, 0x3d, 0x4e, 0x5f]));
+        for bad in ["", "0a:1b:2c:3d:4e", "0A:1B:2C:3D:4E:5F", "0a-1b-2c-3d-4e-5f", "0a:1b:2c:3d:4e:5g", "0a:1b:2c:3d:4e:5f:00"] {
+            assert!(magic(bad).is_none() && !mac_ok(bad), "{bad}");
+        }
     }
 }

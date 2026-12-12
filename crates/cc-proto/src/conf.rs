@@ -336,8 +336,10 @@ pub fn write_pairing(conf: &Path, addr: &str, frame: &str, result: &Value, repla
     let label =
         known.iter().find(|(k, _)| *k == mid).and_then(|(_, t)| t["label"].as_str().filter(|s| !s.is_empty())).or_else(|| same.iter().find_map(|(_, t)| t["label"].as_str().filter(|s| !s.is_empty())));
     let mons_json = monitors.iter().map(|m| format!("{}: {}", py_str(&m["index"].as_i64().unwrap_or(0).to_string()), py_str(m["output"].as_str().unwrap_or("")))).collect::<Vec<_>>().join(", ");
+    // the host's MAC for Wake-on-LAN (cc-panels' Machines), only from a host new enough to send one
+    let mac = r["mac"].as_str().filter(|m| crate::lan::mac_ok(m)).map_or(String::new(), |m| format!(", \"mac\": {}", py_str(m)));
     let th = format!(
-        "{{\"id\": {}, \"host\": {}, \"addr\": {}, \"host_pk\": {}, \"frame\": {}, \"cert_sha256\": {}, \"label\": {}, \"monitors\": {{{mons_json}}}}}",
+        "{{\"id\": {}, \"host\": {}, \"addr\": {}, \"host_pk\": {}, \"frame\": {}, \"cert_sha256\": {}, \"label\": {}, \"monitors\": {{{mons_json}}}{mac}}}",
         py_opt(id),
         py_str(host),
         py_str(addr),
@@ -1453,6 +1455,24 @@ mod tests {
         assert_eq!(set_option("a   u@h:3400   1   1920x1080", "machine", "m1"), "a   u@h:3400   1   1920x1080  machine=m1");
         assert_eq!(set_option("a   u@h:3400   1   1920x1080  machine=m0  curve=h", "machine", "m1"), "a   u@h:3400   1   1920x1080  machine=m1  curve=h");
         assert_eq!(py_str("é\"x\n"), "\"\\u00e9\\\"x\\n\"");
+    }
+
+    #[test]
+    fn a_pairing_keeps_the_hosts_mac_for_wake_on_lan() {
+        use serde_json::json;
+        let d = std::env::temp_dir().join(format!("cc-conf-mac-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(&d).unwrap();
+        let mons = json!([{"index": 0, "output": "eDP-1", "width": 1920, "height": 1080, "port": 3410}]);
+        let result = |mac: Value| json!({"host": "desk", "host_pk": "PK", "reply": {"user": "cc-f", "password": "p", "cert_sha256": "ab", "id": null, "monitors": mons, "mac": mac}});
+        let th = || serde_json::from_str::<Value>(&std::fs::read_to_string(d.join("trusted-hosts/desk.json")).unwrap()).unwrap();
+        write_pairing(&d, "10.0.0.2", "f", &result(json!("0a:1b:2c:3d:4e:5f")), false).unwrap();
+        assert_eq!(th()["mac"], "0a:1b:2c:3d:4e:5f");
+        write_pairing(&d, "10.0.0.2", "f", &result(Value::Null), false).unwrap();
+        assert!(th().get("mac").is_none(), "an older host sends none, and none is written");
+        write_pairing(&d, "10.0.0.2", "f", &result(json!("not a mac")), false).unwrap();
+        assert!(th().get("mac").is_none());
+        let _ = std::fs::remove_dir_all(&d);
     }
 
     #[test]

@@ -23,8 +23,9 @@ const LINE_MAX: usize = 16384;
 
 #[derive(Debug)]
 pub enum Error {
-    Unreachable(String),
-    HostChanged, // the certificate's key isn't the pinned one, so nothing was sent
+    Unreachable(String), // refused, or no address: the host is up (or isn't a host at all)
+    Away(String),        // nothing answers at the address: asleep, off or out of reach
+    HostChanged,         // the certificate's key isn't the pinned one, so nothing was sent
     NotPaired(String),
     Closed,
     NoAnswer,
@@ -34,7 +35,7 @@ pub enum Error {
 impl std::fmt::Display for Error {
     fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
         match self {
-            Error::Unreachable(e) => write!(f, "unreachable ({e})"),
+            Error::Unreachable(e) | Error::Away(e) => write!(f, "unreachable ({e})"),
             Error::HostChanged => write!(f, "host-changed"),
             Error::NotPaired(e) => write!(f, "not-paired ({e})"),
             Error::Closed => write!(f, "closed"),
@@ -168,7 +169,7 @@ impl Client {
             .with_custom_certificate_verifier(Arc::new(Pin { key: t.host_pk, provider }))
             .with_no_client_auth();
         let at = (t.addr.as_str(), port).to_socket_addrs().map_err(|e| Error::Unreachable(e.to_string()))?.next().ok_or(Error::Unreachable("no address".into()))?;
-        let tcp = TcpStream::connect_timeout(&at, timeout).map_err(|e| Error::Unreachable(e.to_string()))?;
+        let tcp = TcpStream::connect_timeout(&at, timeout).map_err(connect_error)?;
         tcp.set_read_timeout(Some(timeout)).ok();
         tcp.set_write_timeout(Some(timeout)).ok();
         let conn = ClientConnection::new(Arc::new(config), ServerName::try_from("cc-host").expect("name")).map_err(|e| Error::Bad(e.to_string()))?;
@@ -278,6 +279,17 @@ impl Client {
     }
 }
 
+/// Why a connect failed. A refusal comes from a machine that's up, so the agent isn't running;
+/// a timeout or no route (no ARP answer on the LAN) means nothing's there, which for a paired
+/// host is most likely sleep.
+fn connect_error(e: std::io::Error) -> Error {
+    use std::io::ErrorKind as K;
+    match e.kind() {
+        K::TimedOut | K::HostUnreachable | K::NetworkUnreachable => Error::Away(e.to_string()),
+        _ => Error::Unreachable(e.to_string()),
+    }
+}
+
 /// One command on a fresh connection, for callers that only want the answer.
 pub fn call_once(conf: &Path, machine: &str, cmd: &str, args: Map<String, Value>) -> Result<Value, Error> {
     let t = trusted(conf, machine)?;
@@ -294,6 +306,15 @@ mod tests {
         // json.dumps({"b": 1, "a": "é", "c": [1, {"z": 0, "y": None}]}, sort_keys=True, separators=(",", ":"))
         let v = json!({"b": 1, "a": "é", "c": [1, {"z": 0, "y": null}]});
         assert_eq!(String::from_utf8(canon(&v)).unwrap(), r#"{"a":"\u00e9","b":1,"c":[1,{"y":null,"z":0}]}"#);
+    }
+
+    #[test]
+    fn nothing_answering_is_away_and_a_refusal_isnt() {
+        use std::io::{Error as E, ErrorKind as K};
+        for k in [K::TimedOut, K::HostUnreachable, K::NetworkUnreachable] {
+            assert!(matches!(connect_error(E::from(k)), Error::Away(_)), "{k:?}");
+        }
+        assert!(matches!(connect_error(E::from(K::ConnectionRefused)), Error::Unreachable(_)));
     }
 
     #[test]

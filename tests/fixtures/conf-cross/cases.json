@@ -7184,7 +7184,7 @@
 "0o600"
 ],
 ".config/control-center/trusted-hosts/0fa1c2d3-1111-4222-8333-444455556666.json": [
-"{\"id\": \"0fa1c2d3-1111-4222-8333-444455556666\", \"host\": \"fakehost\", \"addr\": \"127.0.0.1\", \"host_pk\": \"VLESgXqlxMAh0qLApDWhtRHk6yyveQFvTZWE8FV5o+U=\", \"frame\": \"frame\", \"cert_sha256\": \"abababababababababababababababababababababababababababababababab\", \"label\": null, \"monitors\": {\"0\": \"eDP-1\"}}",
+"{\"id\": \"0fa1c2d3-1111-4222-8333-444455556666\", \"host\": \"fakehost\", \"addr\": \"127.0.0.1\", \"host_pk\": \"VLESgXqlxMAh0qLApDWhtRHk6yyveQFvTZWE8FV5o+U=\", \"frame\": \"frame\", \"cert_sha256\": \"abababababababababababababababababababababababababababababababab\", \"label\": null, \"monitors\": {\"0\": \"eDP-1\"}, \"mac\": \"02:00:00:00:00:01\"}",
 "0o600"
 ],
 ".config/control-center/trusted-hosts/Example-CM.json": [
@@ -7243,7 +7243,7 @@
 "0o600"
 ],
 ".config/control-center/trusted-hosts/0fa1c2d3-1111-4222-8333-444455556666.json": [
-"{\"id\": \"0fa1c2d3-1111-4222-8333-444455556666\", \"host\": \"fakehost\", \"addr\": \"127.0.0.1\", \"host_pk\": \"VLESgXqlxMAh0qLApDWhtRHk6yyveQFvTZWE8FV5o+U=\", \"frame\": \"frame\", \"cert_sha256\": \"abababababababababababababababababababababababababababababababab\", \"label\": null, \"monitors\": {\"0\": \"eDP-1\"}}",
+"{\"id\": \"0fa1c2d3-1111-4222-8333-444455556666\", \"host\": \"fakehost\", \"addr\": \"127.0.0.1\", \"host_pk\": \"VLESgXqlxMAh0qLApDWhtRHk6yyveQFvTZWE8FV5o+U=\", \"frame\": \"frame\", \"cert_sha256\": \"abababababababababababababababababababababababababababababababab\", \"label\": null, \"monitors\": {\"0\": \"eDP-1\"}, \"mac\": \"02:00:00:00:00:01\"}",
 "0o600"
 ]
 },
@@ -7423,7 +7423,7 @@
 "0o600"
 ],
 ".config/control-center/trusted-hosts/0fa1c2d3-1111-4222-8333-444455556666.json": [
-"{\"id\": \"0fa1c2d3-1111-4222-8333-444455556666\", \"host\": \"fakehost\", \"addr\": \"127.0.0.1\", \"host_pk\": \"VLESgXqlxMAh0qLApDWhtRHk6yyveQFvTZWE8FV5o+U=\", \"frame\": \"frame\", \"cert_sha256\": \"abababababababababababababababababababababababababababababababab\", \"label\": null, \"monitors\": {\"0\": \"eDP-1\"}}",
+"{\"id\": \"0fa1c2d3-1111-4222-8333-444455556666\", \"host\": \"fakehost\", \"addr\": \"127.0.0.1\", \"host_pk\": \"VLESgXqlxMAh0qLApDWhtRHk6yyveQFvTZWE8FV5o+U=\", \"frame\": \"frame\", \"cert_sha256\": \"abababababababababababababababababababababababababababababababab\", \"label\": null, \"monitors\": {\"0\": \"eDP-1\"}, \"mac\": \"02:00:00:00:00:01\"}",
 "0o600"
 ]
 },
@@ -7544,7 +7544,7 @@
 "0o600"
 ],
 ".config/control-center/trusted-hosts/0fa1c2d3-1111-4222-8333-444455556666.json": [
-"{\"id\": \"0fa1c2d3-1111-4222-8333-444455556666\", \"host\": \"fakehost\", \"addr\": \"127.0.0.1\", \"host_pk\": \"VLESgXqlxMAh0qLApDWhtRHk6yyveQFvTZWE8FV5o+U=\", \"frame\": \"frame\", \"cert_sha256\": \"abababababababababababababababababababababababababababababababab\", \"label\": null, \"monitors\": {\"0\": \"eDP-1\"}}",
+"{\"id\": \"0fa1c2d3-1111-4222-8333-444455556666\", \"host\": \"fakehost\", \"addr\": \"127.0.0.1\", \"host_pk\": \"VLESgXqlxMAh0qLApDWhtRHk6yyveQFvTZWE8FV5o+U=\", \"frame\": \"frame\", \"cert_sha256\": \"abababababababababababababababababababababababababababababababab\", \"label\": null, \"monitors\": {\"0\": \"eDP-1\"}, \"mac\": \"02:00:00:00:00:01\"}",
 "0o600"
 ]
 },

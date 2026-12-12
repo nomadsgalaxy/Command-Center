@@ -171,7 +171,7 @@ pub(crate) fn agent_for(m: &str) -> Result<Client, Fail> {
     let c = agent::trusted(&conf, m).and_then(|t| Client::connect(&t, &agent::frame_key_or_new(&conf)?, agent::PORT, Duration::from_secs(5)));
     c.map_err(|e| {
         let why = match e {
-            agent::Error::Unreachable(s) => format!("unreachable ({})", py_io(&s)),
+            agent::Error::Unreachable(s) | agent::Error::Away(s) => format!("unreachable ({})", py_io(&s)),
             agent::Error::HostChanged => "host-changed".into(),
             agent::Error::NotPaired(s) if s == "refused" => "not-paired".into(),
             agent::Error::NotPaired(s) => format!("not-paired ({s})"),

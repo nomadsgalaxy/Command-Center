@@ -212,6 +212,7 @@ pub fn reply_ok(r: &Value) -> bool {
         && (r["login"].is_null() || s("login").is_some_and(login))
         && (r["id"].is_null() || s("id").is_some_and(uuid))
         && s("cert_sha256").is_some_and(|c| c.len() == 64 && hex(c))
+        && (r["mac"].is_null() || s("mac").is_some_and(crate::lan::mac_ok))
         && mons
 }
 
@@ -316,6 +317,9 @@ mod tests {
         let ok = json!({"user": "cc-steam-frame", "password": "A".repeat(24), "slot": 1, "cert_sha256": "ab".repeat(32), "id": "0123abcd-0000-4000-8000-00000000beef",
                         "monitors": [{"index": 0, "output": "eDP-1", "width": 1920, "height": 1080, "port": 3410}]});
         assert!(reply_ok(&ok));
+        let mut with_mac = ok.clone();
+        with_mac["mac"] = json!("0a:1b:2c:3d:4e:5f"); // a newer host's, for Wake-on-LAN
+        assert!(reply_ok(&with_mac));
         for (k, v) in [
             ("user", json!("cc-x y")),
             ("password", json!("short")),
@@ -323,6 +327,8 @@ mod tests {
             ("id", json!("../../x")),
             ("login", json!("Root")),
             ("cert_sha256", json!("AB".repeat(32))),
+            ("mac", json!("AA:BB:CC:DD:EE:FF")),
+            ("mac", json!(7)),
             ("monitors", json!([])),
             ("monitors", json!([{"index": 0, "output": "a b", "width": 1, "height": 1, "port": 3410}])),
         ] {
