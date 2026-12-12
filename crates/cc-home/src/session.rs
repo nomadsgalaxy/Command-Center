@@ -597,6 +597,12 @@ pub fn assignments(text: &str) -> Vec<(String, String)> {
         .collect()
 }
 
+/// Set for everything in the session. glibc gives each thread that allocates its own 64 MB
+/// malloc arena (up to 8 a core), and memory freed in one rarely goes back: on 2026-12-12,
+/// plasmashell held 51 arenas with 306 MB resident in them, most of its 671 MB. Two arenas keep
+/// that from piling up; Plasma's threads seldom allocate at once, so they barely contend.
+pub const SESSION_ENV: &[(&str, &str)] = &[("MALLOC_ARENA_MAX", "2")];
+
 /// KWin's arguments for the headless screens. plasma-session runs kwin_wayland_wrapper from PATH,
 /// which is how these get in.
 pub fn kwin_args(size: &str, rest: &[OsString]) -> Vec<OsString> {
@@ -814,6 +820,9 @@ fn session_body(home: &str, host: &str, runtime: &Path) -> Result<i32, i32> {
         std::env::set_var("XDG_CONFIG_HOME", &config);
         std::env::set_var("XDG_STATE_HOME", &state);
         std::env::set_var("FLATPAK_BWRAP", runtime.join("bin/flatpak-bwrap"));
+        for (k, v) in SESSION_ENV {
+            std::env::set_var(k, v);
+        }
     }
     // not exec, because the runtime dir gets cleaned up after
     match Command::new("dbus-run-session").arg("startplasma-wayland").status() {
@@ -1004,6 +1013,7 @@ mod tests {
         assert_eq!(root_of(Path::new("/r/target/aarch64-unknown-linux-musl/release/cc-home")), Path::new("/r"));
         assert_eq!(root_of(Path::new("/usr/lib/command-center/cc-home")), Path::new("/usr/lib/command-center"));
         assert_eq!(kwin_args("2560x1440", &["--xwayland".into()]), ["--virtual", "--width", "2560", "--height", "1440", "--output-count", "3", "--no-lockscreen", "--xwayland"]);
+        assert!(SESSION_ENV.contains(&("MALLOC_ARENA_MAX", "2")), "plasmashell's arenas (session_body)");
         let m = "# c\nMESA_GL_VERSION_OVERRIDE=4.3\n\n#VK_ICD_FILENAMES=\"a\"\nVRCOMPOSITOR_TU_DEBUG=sysmem,preempt\nQ=\"x y\"\n";
         assert_eq!(assignments(m), [("MESA_GL_VERSION_OVERRIDE".into(), "4.3".into()), ("VRCOMPOSITOR_TU_DEBUG".into(), "sysmem,preempt".into()), ("Q".into(), "x y".into())]);
     }

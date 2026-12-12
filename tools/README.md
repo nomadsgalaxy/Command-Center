@@ -1,6 +1,6 @@
 # Measuring cc-panels: before and after
 
-I use these three tools to check whether a change actually made cc-panels cheaper to run. They only read: they never connect to SteamVR, so they don't spend any of its binding-load budget, and they don't signal anything. Run them on the Frame while cc-panels is running.
+I use these tools to check whether a change actually made cc-panels cheaper to run. They only read: they never connect to SteamVR, so they don't spend any of its binding-load budget, and they don't signal anything. Run them on the Frame while cc-panels is running.
 
 First, find the real binary's PID. The `cc-panels` wrapper is a bash script with the same name, so skip it:
 
@@ -98,3 +98,15 @@ The other `cc-panels` threads are RDP sessions, FreeRDP's own threads, and PipeW
 - **Each RDP thread:** about 1/s plus its frames, down from 10 plus its frames.
 
 The `ccpanels_wakes_s` column in ccpower.sh should drop by at least 150.
+
+## ccmem.sh: what the Desktop holds in memory
+
+```sh
+tools/ccmem.sh [LABEL]
+```
+
+It prints one line per process in `cc-desktop`, plus cc-panels: its PSS and swapped memory in MB, how many glibc malloc arenas it has, and how many MB of those arenas are resident. The last lines are the totals and the `cc-desktop` cgroup's own count, which also has page cache and shared memory in it. KWin runs with capabilities, so its `/proc` files can't be read and it isn't listed.
+
+Compare runs that are the same age: memory grows over a session, so a fresh Desktop next to one that's been open for hours tells you nothing. I take one about two hours after opening the Desktop, with the same windows open.
+
+The baseline on 2026-12-12, 2.5 h after opening, with Orca and 1Password open: plasmashell 653 MB PSS plus 44 MB swapped, with 51 arenas holding 307 MB; everything listed 1355 MB plus 704 MB swapped; the cgroup 2364 MB.
