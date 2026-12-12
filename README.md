@@ -107,6 +107,11 @@ updates, `--remove --yes` removes, and `--dry-run` only says what it would do.
   details are in [docs/steamvr-integration.md](docs/steamvr-integration.md#steamvrs-keyboard).
   The typing and the shortcuts (Ctrl, Alt, Super on our key strip) haven't been tested in the
   headset yet.
+- **The daisy wheel:** the key strip's Wheel button swaps SteamVR's keyboard for a wheel you type
+  on by flicking a stick: one flick picks a petal, the next picks its character. It reads the
+  stick through SteamVR's laser scrolling, since overlay apps get no controller input of their own
+  on the Frame. [More in docs/steamvr-integration.md](docs/steamvr-integration.md#the-daisy-wheel).
+  Not tested in the headset yet, and whether the sticks' scrolls reach it is the open question.
 - **Notifications:** pairing results, errors, and a computer's screen sharing going down or
   coming back show as notifications in the headset. `"notifications": false` in settings.json
   turns them off.
@@ -196,6 +201,7 @@ on record. **Built** means it's in the code and not yet past either.
 | Notifications | Reviewed | |
 | Right click with the bumper | Reviewed | |
 | Typing with SteamVR's keyboard, and its shortcuts | Reviewed | Not tested in the headset yet. |
+| Typing on the daisy wheel | Built | Not tested in the headset yet. |
 | Games stepping aside, and the dashboard tab | Reviewed | Not tested in the headset yet. |
 | Docking | Reviewed, off by default | See above. The headset checklist in docs/steamvr-integration.md is still open. |
 | VNC screens | Reviewed | The first connect and a pinned reconnect are untested, since there's no VNC host to try them on. |

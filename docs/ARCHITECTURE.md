@@ -86,7 +86,8 @@ root. When this file and the code disagree, the code wins, and this file should 
 | `grab.rs` | Each panel's card (Breeze-like frame, tabs, grab bar, knobs): drawing, hit-testing, carrying, resizing, curving, snap-back, the `Extra` slot the control windows share, saving the "home" spot on release. |
 | `tab.rs` | `cc-panels --tab`: the dashboard tab while the Desktop is closed (SteamVR starts it from command-center.vrmanifest), and registering that manifest (`--register-tab`, `ensure_registered` at the Desktop's start). |
 | `power.rs` | The Frame's performance profile through steamos-manager (`PerformanceProfile1`, user bus): Powersave while the Desktop is closed (the tab's process) or the headset's off (the Desktop), never in a game, the found profile put back, hands off when someone else changes it (thread `cc-power`). |
-| `osk.rs` | SteamVR's keyboard for typing to a panel from a controller (the card's keyboard button), and the key strip with the keys it lacks. |
+| `osk.rs` | SteamVR's keyboard for typing to a panel from a controller (the card's keyboard button), the key strip with the keys it lacks, and the daisy wheel it swaps to. |
+| `wheel.rs` | The daisy wheel with no SteamVR in it: the layout, flicks from the laser's scrolls, what each one types, and its drawing. |
 | `notify.rs` | Notifications: pairing results, errors and host health, sent to org.freedesktop.Notifications on the Frame's main user bus (thread `cc-notify`), rate-limited, with SteamVR's toast as the fallback. |
 | `back.rs` | Dim backs for panels seen from behind, one flat overlay each. |
 | `kvm.rs` | Our mice and keyboards (evdev grab, `input_loop` thread `cc-input`): the 3D pointer ray (`mv`, `land`), click to type (`set_engaged`, `type_to`), Right Ctrl chords, gaze lock, text fields for the control windows. Given back to the Frame under a game or with the headset off (`set_yielded`, main.rs `input_owner`). |
@@ -243,7 +244,11 @@ VNC is the same shape: `vnc.rs:run` → libvncclient update callbacks → `gpu::
    click. Held modifiers (`synth`) are let go when the click ends, typing moves, the laser leaves
    the panel, the session drops, or the keyboard closes. The Machines and Workspace fields skip
    SteamVR's keyboard while `keyboard_in_use` (a physical key in the last 60 s, `popup_ok(false)`);
-   the panel's button always opens it (`popup_ok(true)`).
+   the panel's button always opens it (`popup_ok(true)`). The strip's last button swaps to the
+   daisy wheel (`OPEN`'s third field): `osk::Keys` closes SteamVR's keyboard and draws `wheel.rs`
+   under the strip. The wheel reads no controller actions (an overlay app gets none on the Frame).
+   It takes the laser's scrolls and right and middle clicks from its own overlay and, through
+   `osk::event`, from its panel, and sends what `Wheel` makes of them through the same `type_text`.
 
 ### Window panels
 
@@ -331,6 +336,7 @@ spec has some work to do: the same kind of thing is saved in different places.
 | Plasma's bar and popups | Parent: the taskbar frame | nothing | nothing; input is forwarded |
 | A panel's back | Parent: its panel | nothing | a press carries its panel |
 | Key strip | Parent: its panel (under its card, while SteamVR's keyboard types to it) | nothing | nothing (it rides its panel) |
+| Daisy wheel | Parent: its panel (under the key strip, while the wheel is open) | nothing | nothing (it rides its panel) |
 | Scan HUD strip / tag outlines | Head / Room | nothing | nothing |
 | Theater backdrop | Head | nothing | nothing |
 | Cursor | Room (faces the head each frame) | nothing | nothing |

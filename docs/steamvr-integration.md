@@ -248,6 +248,56 @@ The text fields in the Machines and Workspace windows open SteamVR's keyboard wh
 them. If you've pressed a key on a real keyboard in the last minute, they don't, and the real
 keyboard types into the field instead.
 
+## The daisy wheel
+
+**Status (2026-12-12):** built, not tested in the headset yet. How it reads the stick (below) is
+the part nobody has seen working.
+
+The last button on the key strip, **Wheel**, swaps SteamVR's keyboard for a daisy wheel under the
+strip. You type by flicking a stick instead of aiming the laser at each key. The strip's button
+says **Keys** while the wheel is open, and pressing it goes back to SteamVR's keyboard. Sticky
+Ctrl, Alt and Super work the same with either.
+
+How to type on it:
+
+1. Rest the laser anywhere on the wheel (or on the panel you're typing to).
+2. Flick a stick toward a petal and let go. The petal lights up while you aim and stays chosen.
+3. Flick toward one of its four characters and let go. That character is typed.
+4. The row under the wheel, by laser: **abc**, **ABC** (capitals for one character), **123**
+   (numbers and symbols until you pick another set), **Space**, **Erase** (Backspace, but with a petal
+   chosen it lets go of the petal first), **Enter** and **Close**.
+5. Shortcuts: a right click (the left stick pressed in, or the bumper with Command Center's
+   bumper binding) is Erase, and a middle click (X) is Space.
+
+The petals are laid out by how often letters come up in English: the eight commonest letters sit
+at the bottom of each petal, then the next eight on the left, then right, then top. Between the
+three sets every printable ASCII character is on the wheel.
+
+**Why flicks and not the face buttons.** An OpenVR overlay app on the Frame gets no controller
+input from its own action sets. The hand-tracking probe (2026-12-12, three runs) bound pose and
+skeleton actions on `/user/hand/*` at priority 0, and they stayed inactive with no error. That's
+proven. Turning on SteamVR's "global input from overlays" setting might change it, but it changes
+how games get their controllers, so it's off. What an overlay does get is SteamVR's laser mouse on
+the overlay the laser points at: left, right and middle clicks, and scrolls, which SteamVR's own
+Frame binding puts on both thumbsticks. A scroll doesn't say which stick it came from, and the
+laser mouse has only three buttons, so a petal's character can't be a face button. It's a second
+flick of the same stick.
+
+What isn't proven yet:
+
+- That pushing a stick sends our overlays scrolls on the Frame at all, and that left and right
+  come through as well as up and down. SteamVR's binding says so, but nothing of ours has shown
+  it in the headset (the panels only ever used up and down).
+- Which way is up. `wheel::UP` and `wheel::RIGHT` are guesses. If the lit petal moves the wrong
+  way, flip the one that's wrong.
+- That X sends a middle click and the left stick pressed in sends a right click. SteamVR's
+  binding says so too.
+
+While the wheel is open, its panel gives the laser's scrolls and right and middle clicks to the
+wheel instead of the remote. Left clicks still go through. It closes the same ways SteamVR's
+keyboard does (a real key, the panel disconnecting), plus its Close button. Closing lets go of
+any sticky modifier.
+
 ## Notifications
 
 Command Center tells you in the headset when:
@@ -308,3 +358,17 @@ desktop. For each of krdp and a VNC server, and for each host layout (US and Ger
       Unicode panels.
 - [ ] After a reconnect, an RDP panel's "as a US keyboard" note (or its absence) is the same as
       before (`rdp::unicode()` read again from the new connection).
+
+The daisy wheel:
+
+- [ ] Wheel on the strip closes SteamVR's keyboard and shows the wheel under the strip. Keys
+      brings SteamVR's keyboard back, and a sticky Ctrl set before the swap is still lit.
+- [ ] With the laser on the wheel, pushing a stick lights a petal. Up, down, left, right and the
+      diagonals all work, and the lit petal is the one the stick points at (if it isn't, note
+      which way it's off). If nothing lights at all, the laser's scrolls don't reach overlays from
+      the sticks and the wheel needs another route.
+- [ ] Two flicks type a character into a terminal. Type `hello world` and a hostname with a dot.
+- [ ] abc, ABC (one capital, then back to lowercase), 123, Space, Erase, Enter and Close work by
+      laser. The left stick pressed in deletes and X types a space, if those clicks arrive.
+- [ ] With the laser on the panel instead, flicks still type, and the remote doesn't scroll.
+- [ ] A real key press closes it. Nothing stays pressed afterwards.

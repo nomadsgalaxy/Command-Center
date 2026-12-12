@@ -60,6 +60,7 @@ mod theme;
 mod trace;
 mod vnc;
 mod vr;
+mod wheel;
 mod windows;
 
 use freerdp_sys::{PTR_FLAGS_BUTTON1, PTR_FLAGS_BUTTON2, PTR_FLAGS_BUTTON3, PTR_FLAGS_DOWN, PTR_FLAGS_MOVE};
