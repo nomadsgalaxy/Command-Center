@@ -610,6 +610,23 @@ fn plasma() -> Command {
     c
 }
 
+/// The Desktop's own Plasma config, written at every start (file in its XDG_CONFIG_HOME, group, key, value).
+/// KWin set up for our pointer: focus on click, because it crosses other windows on its way,
+/// and no edge barrier, because that holds back absolute motion too. No file indexing either
+/// (docs/efficiency-plan.md 6): unlike the Frame's own config, it doesn't skip network
+/// drive mounts, where each file read can download the file. And two things nobody here uses
+/// (docs/efficiency-plan.md, Memory): KRunner's file search, which reads the index we just turned
+/// off (baloorunner held 54 MB), and the global-menu proxy, for a global menu the Desktop's panel
+/// doesn't have (47 MB with its swap). Hidden=true in our autostart hides /etc/xdg/autostart's.
+pub const SESSION_CONFIG: &[(&str, &str, &str, &str)] = &[
+    ("kwinrc", "Windows", "FocusPolicy", "ClickToFocus"),
+    ("kwinrc", "EdgeBarrier", "EdgeBarrier", "0"),
+    ("kwinrc", "EdgeBarrier", "CornerBarrier", "false"),
+    ("baloofilerc", "Basic Settings", "Indexing-Enabled", "false"),
+    ("krunnerrc", "Plugins", "baloosearchEnabled", "false"),
+    ("autostart/gmenudbusmenuproxy.desktop", "Desktop Entry", "Hidden", "true"),
+];
+
 /// KWin's arguments for the headless screens. plasma-session runs kwin_wayland_wrapper from PATH,
 /// which is how these get in.
 pub fn kwin_args(size: &str, rest: &[OsString]) -> Vec<OsString> {
@@ -800,16 +817,7 @@ fn session_body(home: &str, host: &str, runtime: &Path) -> Result<i32, i32> {
             eprintln!("{} was a real directory; moved it aside to {}", link.display(), bak.display());
         }
     }
-    // KWin set up for our pointer: focus on click, because it crosses other windows on its way,
-    // and no edge barrier, because that holds back absolute motion too. No file indexing either
-    // (docs/efficiency-plan.md 6): unlike the Frame's own config, it doesn't skip network
-    // drive mounts, where each file read can download the file.
-    for (file, group, key, value) in [
-        ("kwinrc", "Windows", "FocusPolicy", "ClickToFocus"),
-        ("kwinrc", "EdgeBarrier", "EdgeBarrier", "0"),
-        ("kwinrc", "EdgeBarrier", "CornerBarrier", "false"),
-        ("baloofilerc", "Basic Settings", "Indexing-Enabled", "false"),
-    ] {
+    for (file, group, key, value) in SESSION_CONFIG {
         let f = config.join(file);
         check("kwriteconfig6", Command::new("kwriteconfig6").arg("--file").arg(&f).args(["--group", group, "--key", key, value]).status())?;
     }
@@ -1020,6 +1028,9 @@ mod tests {
         let p = plasma();
         assert_eq!((p.get_program(), p.get_args().collect::<Vec<_>>()), ("dbus-run-session".as_ref(), vec!["startplasma-wayland".as_ref()]));
         assert!(p.get_envs().any(|(k, v)| k == "MALLOC_ARENA_MAX" && v == Some("2".as_ref())), "Plasma starts with two malloc arenas");
+        for want in [("krunnerrc", "Plugins", "baloosearchEnabled", "false"), ("autostart/gmenudbusmenuproxy.desktop", "Desktop Entry", "Hidden", "true")] {
+            assert!(SESSION_CONFIG.contains(&want), "{want:?}: the Desktop starts no file search and no global-menu proxy");
+        }
         let m = "# c\nMESA_GL_VERSION_OVERRIDE=4.3\n\n#VK_ICD_FILENAMES=\"a\"\nVRCOMPOSITOR_TU_DEBUG=sysmem,preempt\nQ=\"x y\"\n";
         assert_eq!(assignments(m), [("MESA_GL_VERSION_OVERRIDE".into(), "4.3".into()), ("VRCOMPOSITOR_TU_DEBUG".into(), "sysmem,preempt".into()), ("Q".into(), "x y".into())]);
     }
