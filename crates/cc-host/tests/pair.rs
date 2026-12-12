@@ -96,6 +96,7 @@ fn pairing() {
     assert!(said.contains("@paired frame=frame1 slot=1 monitors=1 cred=per-frame"), "{said}");
     assert!(name == "fakehost" && reply["user"] == "cc-frame1" && reply["slot"] == 1 && reply["monitors"][0]["port"] == 3410, "{reply}");
     assert!(reply["password"].as_str().is_some_and(|p| p.len() == 24) && reply["id"].as_str().is_some_and(|i| i.len() == 36), "{reply}");
+    assert_eq!(reply["mac"], "02:00:00:00:00:01", "the host's MAC, for Wake-on-LAN");
     let kept: Value = serde_json::from_slice(&std::fs::read(conf.join("frames/frame1.json")).unwrap()).unwrap();
     assert_eq!(kept, reply, "the Frame's login as sent");
     assert_eq!(std::fs::read_to_string(conf.join("trusted-frames/frame1.pub")).unwrap().trim(), pk);

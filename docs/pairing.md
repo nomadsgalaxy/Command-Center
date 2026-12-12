@@ -134,7 +134,13 @@ doesn't count as a try, per M1: only a wrong key does). Binary values are base64
    counter starting at 0 per direction and never reused, and T as associated data.
    - H → F: `{"user":"<krdp user>", "password":"<krdp password>", "slot":k,
      "cert_sha256":"<hex SHA-256 of the krdp TLS certificate (cert.pem), DER>",
-     "monitors":[{"index":i, "output":"DP-1", "width":W, "height":H, "port":3400+10k+i}]}`
+     "monitors":[{"index":i, "output":"DP-1", "width":W, "height":H, "port":3400+10k+i}],
+     "mac":"0a:1b:2c:3d:4e:5f"}`
+   - `mac` (since 2026-12) is the MAC address of the host's network card on its default route,
+     so the Frame can wake it with Wake-on-LAN. When that route is on a bridge, a VLAN or a bond,
+     it's the physical card in it or under it, since a sleeping card only knows its own address. It's optional: an older host doesn't send it,
+     and a host that can't tell leaves it out. F refuses a reply whose `mac` isn't six lower-case
+     hex pairs joined by `:`, or is a multicast or broadcast address.
    - **Certificate pinning (H2):** F stores `cert_sha256` with the host
      (`trusted-hosts/<host>.json`), and cc-panels checks it on every connect to that machine
      (FreeRDP `CertificateAcceptedFingerprints`, set per machine), refusing any other certificate.
@@ -198,7 +204,7 @@ closes, and destroys the key. F prints `@pair <host> state=cancelled`.
   reply carries no account name.
 - **On the Frame,** the id keys everything kept for that host: `machine=<id>` on its viewers.conf
   lines, `trusted-hosts/<id>.json` (`id, host, addr, host_pk, cert_sha256, label, monitors`
-  {index: output}) and `passwords/<id>`. Renaming the host or a new address breaks nothing.
+  {index: output}, and `mac` when the host sent one) and `passwords/<id>`. Renaming the host or a new address breaks nothing.
 - **Re-pairing** finds this machine's line for each monitor by (machine id, monitor index), then
   by name, then by a line added by hand on that host's 3400+m (which keeps its name, options and
   spots). Viewer names, and so spot keys, never change.

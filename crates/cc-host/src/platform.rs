@@ -37,6 +37,29 @@ pub trait Platform: Send + Sync {
     fn deck_imu(&self) -> Option<std::path::PathBuf> {
         None
     }
+    /// The MAC address of the network card a Frame reaches this host through, which pairing hands
+    /// over so the Frame can wake it (Wake-on-LAN). None when it can't tell.
+    fn mac(&self) -> Option<String> {
+        None
+    }
+}
+
+/// The MAC to wake the host holding `ip` by, from `ip -d -j addr show`'s JSON: the network card's.
+/// When `ip` is on a virtual interface (`linkinfo.info_kind`: a bridge, a VLAN, a bond), that's
+/// the physical card in it (`master`) or under it (`link`), since a sleeping card only knows its
+/// own address. None if no interface has `ip`, or what it finds isn't a plain MAC (a tunnel's).
+pub fn mac_of(ip_json: &str, ip: &str) -> Option<String> {
+    let v: Value = serde_json::from_str(ip_json).ok()?;
+    let all = v.as_array()?;
+    let iface = all.iter().find(|i| i["addr_info"].as_array().is_some_and(|a| a.iter().any(|a| a["local"] == ip)))?;
+    let physical = |i: &&Value| i["linkinfo"]["info_kind"].is_null();
+    let card = if physical(&iface) {
+        iface
+    } else {
+        let name = &iface["ifname"];
+        all.iter().filter(physical).find(|i| i["master"] == *name || iface["link"] == i["ifname"]).unwrap_or(iface)
+    };
+    card["address"].as_str().filter(|m| cc_proto::lan::mac_ok(m)).map(str::to_owned)
 }
 
 /// CLOCK_MONOTONIC right now, in seconds. systemd's monotonic timestamps use the same clock.
@@ -74,6 +97,12 @@ impl Platform for Linux {
                         "x": o["pos"]["x"], "y": o["pos"]["y"], "rotation": o["rotation"], "primary": o["priority"] == json!(1)}))
             })
             .collect()
+    }
+    fn mac(&self) -> Option<String> {
+        // shortcut: the default route's card, the one the key screen's address is on; a host the
+        // Frame reaches through another card (wired and Wi-Fi both up) gets the wrong one
+        let ip = std::net::Ipv4Addr::from(cc_proto::lan::route_source()?).to_string();
+        mac_of(&run("ip", &["-d", "-j", "addr", "show"]), &ip)
     }
     fn systemctl(&self, args: &[&str]) -> String {
         let mut a = vec!["--user"];
@@ -231,6 +260,9 @@ pub struct Fake {
 }
 
 impl Platform for Fake {
+    fn mac(&self) -> Option<String> {
+        Some("02:00:00:00:00:01".into())
+    }
     fn monitors(&self) -> Vec<Value> {
         vec![json!({"index": 0, "output": "eDP-1", "width": 1920, "height": 1080, "mm": [344, 194], "x": 0, "y": 0, "rotation": 1, "primary": true})]
     }
@@ -339,4 +371,27 @@ pub fn fake_windows() -> Vec<Value> {
         w(7, json!({"x": 1000.0, "width": 400.0, "desktopFile": "org.kde.kate"})),
         w(8, json!({"x": 1500.0, "width": 300.0, "desktopFile": "org.kde.konsole"})),
     ]
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn the_mac_is_the_card_holding_the_address() {
+        let ip = r#"[{"ifname": "lo", "address": "00:00:00:00:00:00", "addr_info": [{"local": "127.0.0.1"}]},
+                     {"ifname": "enp5s0", "address": "0a:1b:2c:3d:4e:5f", "addr_info": [{"local": "192.168.1.20"}, {"local": "fe80::1"}]},
+                     {"ifname": "wg0", "addr_info": [{"local": "10.8.0.2"}]}]"#;
+        assert_eq!(super::mac_of(ip, "192.168.1.20").as_deref(), Some("0a:1b:2c:3d:4e:5f"));
+        assert_eq!(super::mac_of(ip, "10.8.0.2"), None, "a tunnel has no MAC");
+        assert_eq!(super::mac_of(ip, "192.168.1.99"), None);
+        assert_eq!(super::mac_of("junk", "192.168.1.20"), None);
+        // on a bridge: the wired card in it, not the bridge or a VM's tap
+        let br = r#"[{"ifname": "br0", "address": "6e:00:00:00:00:01", "linkinfo": {"info_kind": "bridge"}, "addr_info": [{"local": "192.168.1.20"}]},
+                     {"ifname": "vnet0", "address": "fe:54:00:00:00:02", "master": "br0", "linkinfo": {"info_kind": "tun", "info_slave_kind": "bridge"}, "addr_info": []},
+                     {"ifname": "enp5s0", "address": "0a:1b:2c:3d:4e:5f", "master": "br0", "linkinfo": {"info_slave_kind": "bridge"}, "addr_info": []}]"#;
+        assert_eq!(super::mac_of(br, "192.168.1.20").as_deref(), Some("0a:1b:2c:3d:4e:5f"));
+        // a VLAN: the card it sits on
+        let vlan = r#"[{"ifname": "enp5s0", "address": "0a:1b:2c:3d:4e:5f", "addr_info": []},
+                       {"ifname": "enp5s0.20", "link": "enp5s0", "address": "0a:1b:2c:3d:4e:5f", "linkinfo": {"info_kind": "vlan"}, "addr_info": [{"local": "10.20.0.5"}]}]"#;
+        assert_eq!(super::mac_of(vlan, "10.20.0.5").as_deref(), Some("0a:1b:2c:3d:4e:5f"));
+    }
 }

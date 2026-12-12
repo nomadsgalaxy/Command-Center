@@ -48,6 +48,10 @@
 //! the active workspace applies right away (workspace::switched). Auto-connect, align, rename and
 //! pairing work the same as before.
 //!
+//! A machine that doesn't answer at all shows as asleep or off (rdp::HOST_ASLEEP). When pairing
+//! gave its MAC, Connect wakes it first (Wake-on-LAN, cc_proto::lan::wake), and while it's trying
+//! a sleeping one, Disconnect turns into Wake.
+//!
 //! ponytail: the mouse's cursor doesn't land on it (SteamVR's laser does), a keystroke redraws the
 //! whole thing, and Align's @progress lines only go to the log.
 use super::ui::{self, BTN_H, Edit, GAP, MPP, PAD, ROW, Rect, SCALE, SORT, TITLE, switch, text, text_w, typed, typed_w};
@@ -69,10 +73,11 @@ use std::sync::{Arc, mpsc};
 pub static OPEN: AtomicBool = AtomicBool::new(false);
 
 /// Its labels. assets.rs draws them at start as tag-ui-<key>.rgba, so no commas in the text.
-pub const LABELS: [(&str, &str); 25] = [
+pub const LABELS: [(&str, &str); 26] = [
     ("machines", "Machines"),
     ("connect", "Connect"),
     ("disconnect", "Disconnect"),
+    ("wake", "Wake"),
     ("auto", "Auto-connect"),
     ("align", "Align"),
     ("scan", "use cc-home scan"),
@@ -592,8 +597,17 @@ struct Row {
     connected: bool, // its session is up
     auto: bool,      // autoconnect=yes
     untold: bool,    // its machine was unpaired while the host was away, so the host still trusts this Frame
-    broken: u8,      // its host says its server keeps failing (rdp::HOST_DEGRADED) or gave up (HOST_DOWN)
+    broken: u8,      // its host says its server keeps failing (rdp::HOST_DEGRADED) or gave up (HOST_DOWN), or it's asleep (HOST_ASLEEP)
     member: bool,    // its machine is in the workspace
+    wakes: bool,     // pairing gave its MAC, so Connect can wake it (Wake-on-LAN)
+}
+
+impl Row {
+    /// Connecting to a machine that's asleep and can be woken: its Connect button says Wake
+    /// instead of Disconnect.
+    fn waking(&self) -> bool {
+        self.live && self.wakes && self.broken == crate::rdp::HOST_ASLEEP
+    }
 }
 
 /// The Add machine form.
@@ -688,6 +702,7 @@ struct Ui {
     title: Option<TagImg>,
     connect: Option<TagImg>,
     disconnect: Option<TagImg>,
+    wake: Option<TagImg>,
     auto: Option<TagImg>,
     align: Option<TagImg>,
     scan: Option<TagImg>,
@@ -738,6 +753,7 @@ impl<'a> Scene<'a> {
         let (t, acc, r) = (&self.p.t, &self.p.acc, self.k.rows[i]);
         let (x0, x1) = button_x(k);
         let (hit, label) = match k {
+            0 if r.waking() => (Hit::Connect(i), &self.ui.wake),
             0 => (Hit::Connect(i), if r.live { &self.ui.disconnect } else { &self.ui.connect }),
             1 => (Hit::Auto(i), &self.ui.auto),
             2 if self.k.aligning == Some(i) => (Hit::Align(i), &self.ui.aligning),
@@ -957,7 +973,11 @@ impl<'a> Scene<'a> {
                 out = over(out, tint(typed(self.ui.ascii.as_ref(), "unpair pending", x, y, HOST, cy), acc.line, acc.line, acc.line));
             } else if x < member_x().0 - GAP && r.broken != crate::rdp::HOST_OK {
                 // its host's server for it is broken, so it isn't just slow
-                let why = if r.broken == crate::rdp::HOST_DOWN { "host server down" } else { "host server failing" };
+                let why = match r.broken {
+                    crate::rdp::HOST_DOWN => "host server down",
+                    crate::rdp::HOST_ASLEEP => "asleep or off",
+                    _ => "host server failing",
+                };
                 out = over(out, tint(typed(self.ui.ascii.as_ref(), why, x, y, HOST, cy), acc.line, acc.line, acc.line));
             } else if x < member_x().0 - GAP {
                 out = over(out, tint(text(self.hosts[i].as_deref(), x, y, HOST, cy), t.wdim, t.wdim, acc.line));
@@ -1113,6 +1133,7 @@ impl Machines {
                 title: load("ui-machines"),
                 connect: load("ui-connect"),
                 disconnect: load("ui-disconnect"),
+                wake: load("ui-wake"),
                 auto: load("ui-auto"),
                 align: load("ui-align"),
                 scan: load("ui-scan"),
@@ -1471,10 +1492,26 @@ impl Machines {
         match a {
             Hit::Connect(r) => {
                 let (i, p) = (self.rows[r], panel(self.rows[r]));
-                eprintln!("machines: {} {}", if p.live() { "disconnect" } else { "connect" }, p.v.name);
-                if p.live() {
+                let mac = config::machine_mac(&p.v);
+                let asleep = p.host_health.load(Relaxed) == crate::rdp::HOST_ASLEEP;
+                // Connect always sends a wake-up first when it can (a machine that's awake ignores
+                // it), and so does Wake, which is what Disconnect becomes while it's asleep
+                if let Some(mac) = mac.as_deref().filter(|_| !p.live() || asleep) {
+                    match cc_proto::lan::wake(mac) {
+                        Ok(()) => eprintln!("machines: wake-up sent to {} ({mac})", p.v.name),
+                        Err(e) => eprintln!("machines: wake-up to {} failed: {e}", p.v.name),
+                    }
+                    if asleep {
+                        self.status = format!("waking {}", p.v.name);
+                    }
+                }
+                if p.live() && asleep && mac.is_some() {
+                    p.retry.store(true, Relaxed); // it keeps trying, and gets in once it's up
+                } else if p.live() {
+                    eprintln!("machines: disconnect {}", p.v.name);
                     crate::disconnect(p)
                 } else {
+                    eprintln!("machines: connect {}", p.v.name);
                     p.retry.store(true, Relaxed); // someone asked, so a host server that gave up gets one more try
                     super::connect_later(i)
                 }
@@ -1892,6 +1929,7 @@ impl Machines {
                     untold: self.untold.iter().any(|x| x == m),
                     broken: p.host_health.load(Relaxed),
                     member: self.members.as_ref().is_none_or(|l| l.iter().any(|x| x == m)),
+                    wakes: config::machine_mac(&p.v).is_some(),
                 }
             })
             .collect();
@@ -1988,8 +2026,19 @@ mod tests {
 
     const C: Shape = Shape::Closed;
 
-    const TWO: [Row; 2] =
-        [Row { live: true, connected: true, auto: true, untold: false, broken: 0, member: true }, Row { live: false, connected: false, auto: false, untold: false, broken: 0, member: false }];
+    const TWO: [Row; 2] = [
+        Row { live: true, connected: true, auto: true, untold: false, broken: 0, member: true, wakes: false },
+        Row { live: false, connected: false, auto: false, untold: false, broken: 0, member: false, wakes: false },
+    ];
+
+    #[test]
+    fn connect_says_wake_only_while_trying_a_sleeping_machine_it_can_wake() {
+        let asleep = Row { live: true, connected: false, broken: crate::rdp::HOST_ASLEEP, wakes: true, ..TWO[1] };
+        assert!(asleep.waking());
+        assert!(!Row { wakes: false, ..asleep }.waking(), "no MAC from pairing: Disconnect");
+        assert!(!Row { live: false, ..asleep }.waking(), "not trying: Connect (which wakes it too)");
+        assert!(!Row { broken: crate::rdp::HOST_DOWN, ..asleep }.waking(), "up, its server down: Disconnect");
+    }
 
     #[test]
     fn buttons_sit_right_aligned_in_order() {

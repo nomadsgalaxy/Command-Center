@@ -23,6 +23,26 @@ back to the host's name when the session starts again. While it's down, the pane
 5 minutes rather than every few seconds; press Disconnect, then Connect, to have the host try its
 server again right away.
 
+**2026-12-12. Asleep, and waking it.** When nothing answers at a paired machine's address at all
+(the connection times out, or there's no route to it), it isn't a broken server, it's a machine
+that's asleep or switched off. The host column says **asleep or off** and you get one
+notification for the machine, however many monitors it has. A machine that's up but not running
+its agent refuses the connection instead, so it doesn't show as asleep, and neither does every
+machine at once when the Frame itself is off the network. Disconnect clears it.
+
+Pairing now hands over the host's MAC address (docs/pairing.md), and the Frame keeps it in
+`trusted-hosts/<id>.json`. For a machine that has one, Connect sends a Wake-on-LAN packet first
+(an awake machine ignores it), and while it's trying a sleeping machine the Disconnect button
+becomes **Wake**, which sends one and keeps trying until it's up. The packet goes to the LAN's
+broadcast address on UDP port 9, straight from the Frame, so it doesn't need SSH or anything else
+running on the host. A machine paired before this needs pairing again (`cc-share pair` on it, then
+Pair in Machines) to get its MAC.
+
+What the host needs: Wake-on-LAN turned on in its firmware and on its wired card
+(`ethtool -s <card> wol g`, which most distributions reset at boot unless NetworkManager's
+`802-3-ethernet.wake-on-lan magic` is set). Wi-Fi cards mostly can't be woken this way. A host on
+another subnet won't hear the packet either, since the Frame only sends the LAN-wide broadcast.
+
 **2026-10-03.** The taskbar chip is now **Workspace**. The Workspace window lists the saved
 workspaces (Use / Load for travel, Machines, Rename, delete, Save as workspace) and opens the
 Machines window per workspace ([workspaces.md](workspaces.md)).

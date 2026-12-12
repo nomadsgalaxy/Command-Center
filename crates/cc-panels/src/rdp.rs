@@ -381,7 +381,8 @@ unsafe extern "C" fn on_other_cert(instance: *mut freerdp, _: *const BYTE, _: us
 
 /// Sends one command to a machine's agent (cc_proto::agent, docs/agent.md) as this Frame, on a
 /// fresh connection. Returns its answer, or why not, using cc-home's states: not-paired,
-/// host-changed, no-answer, no-agent (unreachable or refusing), or the agent's own error.
+/// host-changed, no-answer, asleep (nothing answers at its address), no-agent (refusing, or
+/// unreachable some other way), or the agent's own error.
 pub fn agent(machine: &str, cmd: &str, args: serde_json::Value) -> Result<serde_json::Value, String> {
     use cc_proto::agent::Error;
     let conf = std::path::PathBuf::from(crate::config::config(""));
@@ -389,6 +390,7 @@ pub fn agent(machine: &str, cmd: &str, args: serde_json::Value) -> Result<serde_
         Error::HostChanged => "host-changed",
         Error::NotPaired(_) => "not-paired",
         Error::NoAnswer => "no-answer",
+        Error::Away(_) => "asleep",
         _ => "no-agent",
     })?;
     if r["ok"] != true {
@@ -405,10 +407,13 @@ pub fn agent(machine: &str, cmd: &str, args: serde_json::Value) -> Result<serde_
 /// unreachable, "host-changed". A monitor then falls back to its own port, like before we had
 /// sessions (run).
 /// Panel::host_health: the host's agent says its server for this monitor is fine (or hasn't said),
-/// keeps restarting, or gave up (docs/agent.md, status's health).
+/// keeps restarting, or gave up (docs/agent.md, status's health). Or nothing answers at its
+/// address at all, so it's asleep or off (HOST_ASLEEP), which Connect in Machines wakes when
+/// pairing gave its MAC.
 pub const HOST_OK: u8 = 0;
 pub const HOST_DEGRADED: u8 = 1;
 pub const HOST_DOWN: u8 = 2;
+pub const HOST_ASLEEP: u8 = 3;
 
 /// What status's health says for this monitor's server, as a HOST_* value.
 pub fn host_health(status: &serde_json::Value, index: u32) -> u8 {
@@ -423,9 +428,17 @@ pub fn host_health(status: &serde_json::Value, index: u32) -> u8 {
 /// Sets what the host says of p's server, with a notification when that changes (notify.rs).
 fn set_health(p: &Panel, h: u8) {
     let was = p.host_health.swap(h, Relaxed);
-    if let Some(t) = health_note(&p.v.name, was, h) {
-        crate::notify::send(&format!("health {}", p.v.name), &t);
+    if let Some((subject, t)) = health_notice(&p.v.name, &crate::config::machine_name(&p.v), was, h) {
+        crate::notify::send(&subject, &t);
     }
+}
+
+/// The notification for a monitor's health going from was to now: its subject and text. Asleep
+/// is the whole machine's, so to and from it the note names the machine under one subject, and
+/// notify.rs drops the same text from its other monitors (no news), so it's one note per machine.
+fn health_notice(monitor: &str, machine: &str, was: u8, now: u8) -> Option<(String, String)> {
+    let name = if HOST_ASLEEP == now || HOST_ASLEEP == was { machine } else { monitor };
+    health_note(name, was, now).map(|t| (format!("health {name}"), t))
 }
 
 /// What to say when a monitor's host health goes from was to now, if anything.
@@ -434,6 +447,7 @@ fn health_note(name: &str, was: u8, now: u8) -> Option<String> {
         _ if was == now => None,
         (_, HOST_DOWN) => Some(format!("{name}: its computer stopped sharing this screen. Command Center asks again in 5 minutes, or press Connect.")),
         (_, HOST_DEGRADED) => Some(format!("{name}: its computer's screen sharing keeps restarting.")),
+        (_, HOST_ASLEEP) => Some(format!("{name}: its computer is asleep or off. Wake in Machines wakes it.")),
         _ => Some(format!("{name} is back.")),
     }
 }
@@ -596,7 +610,13 @@ pub fn run(p: &'static Panel) {
                 if !std::mem::replace(&mut said, true) {
                     eprintln!("{}: session start: {why}; its own port {}", p.v.name, p.v.port);
                 }
-                ask_health(p, &mut asked);
+                if why == "asleep" {
+                    if p.live() {
+                        set_health(p, HOST_ASLEEP); // nothing there to ask why (and not after a Disconnect, which cleared it)
+                    }
+                } else {
+                    ask_health(p, &mut asked);
+                }
                 p.v.port
             }
         };
@@ -1030,6 +1050,13 @@ mod tests {
         assert!(health_note("desk", HOST_OK, HOST_DOWN).is_some_and(|t| t.starts_with("desk: its computer stopped")));
         assert!(health_note("desk", HOST_DOWN, HOST_DEGRADED).is_some_and(|t| t.contains("keeps restarting")));
         assert_eq!(health_note("desk", HOST_DEGRADED, HOST_OK).as_deref(), Some("desk is back."));
+        assert!(health_note("desk", HOST_OK, HOST_ASLEEP).is_some_and(|t| t.contains("asleep or off")));
+        assert_eq!(health_note("desk", HOST_ASLEEP, HOST_OK).as_deref(), Some("desk is back."), "woken");
+        // a machine's two monitors falling asleep say the same thing under one subject, so one note
+        let (a, b) = (health_notice("desk-dp-1", "desk", HOST_OK, HOST_ASLEEP), health_notice("desk-dp-3", "desk", HOST_OK, HOST_ASLEEP));
+        assert!(a.as_ref().is_some_and(|(s, t)| s == "health desk" && t.starts_with("desk: ")) && a == b, "{a:?} {b:?}");
+        assert_eq!(health_notice("desk-dp-1", "desk", HOST_ASLEEP, HOST_OK), health_notice("desk-dp-3", "desk", HOST_ASLEEP, HOST_OK));
+        assert_eq!(health_notice("desk-dp-1", "desk", HOST_OK, HOST_DOWN).unwrap().0, "health desk-dp-1", "a server is a monitor's own");
         assert_eq!(host_health(&serde_json::json!({"ok": true}), 0), HOST_OK, "an older agent says nothing");
     }
 }

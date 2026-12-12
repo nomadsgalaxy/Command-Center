@@ -177,6 +177,12 @@ takes ours out if it's there.
 
 ## Saving power
 
+Taking the headset off pauses every stream (attention.rs pauses each panel with "headset off",
+the same way it does for a hidden Desktop or a game) and gives the mice and keyboards back to the
+Frame (kvm.rs `set_yielded`, the way a game does), so nothing on the Desktop holds them while
+nobody's there. Putting it back on takes the mice again. The keyboards stay the Frame's until you
+click a panel or tap Right Ctrl, the same as after a game.
+
 While nobody's using the Desktop, the Frame drops to SteamOS's Powersave profile, and goes back to
 the one it was on as soon as you are again. "Nobody's using it" means the Desktop is closed, or
 you've taken the headset off. It never happens while a game is playing, VR or flat, since that

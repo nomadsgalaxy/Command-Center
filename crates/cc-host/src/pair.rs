@@ -85,7 +85,11 @@ fn reply(conf: &Path, plat: &dyn Platform, test: bool, frame: &str) -> Result<Va
             "no-cert".to_owned()
         })?
     };
-    Ok(json!({"user": format!("cc-{frame}"), "password": password, "slot": slot, "cert_sha256": cert, "monitors": mons, "id": host_id(conf)}))
+    let mut r = json!({"user": format!("cc-{frame}"), "password": password, "slot": slot, "cert_sha256": cert, "monitors": mons, "id": host_id(conf)});
+    if let Some(mac) = plat.mac() {
+        r["mac"] = json!(mac); // so the Frame can wake this host (Wake-on-LAN)
+    }
+    Ok(r)
 }
 
 /// A question for the person at the host. The serving thread puts it up and it's answered on the key screen.

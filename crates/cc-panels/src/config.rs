@@ -125,6 +125,22 @@ fn host_json(dir: &str, machine: &str) -> serde_json::Value {
     file_name(machine).then(|| std::fs::read_to_string(format!("{dir}trusted-hosts/{machine}.json")).ok()).flatten().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default()
 }
 
+/// The MAC address pairing gave for a viewer's machine (trusted-hosts' `mac`), for Wake-on-LAN.
+/// None for a machine paired with an older host, or never paired.
+pub fn machine_mac(v: &Viewer) -> Option<String> {
+    host_json(&config(""), machine_of(v))["mac"].as_str().filter(|m| cc_proto::lan::mac_ok(m)).map(str::to_owned)
+}
+
+/// What to call a viewer's machine in a notification: its label, else the host's own name from
+/// pairing, else its machine= id.
+pub fn machine_name(v: &Viewer) -> String {
+    let label = machine_label(v);
+    if !label.is_empty() {
+        return label;
+    }
+    clean(host_json(&config(""), machine_of(v))["host"].as_str().unwrap_or(machine_of(v)))
+}
+
 /// The label of a viewer's machine (trusted-hosts' `label`), or "" when it has none.
 pub fn machine_label(v: &Viewer) -> String {
     clean(host_json(&config(""), machine_of(v))["label"].as_str().unwrap_or(""))
