@@ -199,6 +199,65 @@ can put the profile back (a crash), the next start does. On a SteamOS without st
 profiles it does nothing. To turn it off, add `"power_saving": false` to
 `~/.config/control-center/settings.json`.
 
+## Controller input
+
+On the Frame, SteamVR hands the controllers' actions (buttons, sticks, hand poses, skeletons) to
+one app at a time: whichever holds SteamVR's input focus. That's the game unless you've focused a
+panel with the laser or opened the dashboard. Any other overlay app gets every `/user/hand` action
+as inactive, with no error. That's what the three `cc-hand-probe` runs on 2026-12-12 showed, with
+clean bindings and the action set updated every frame. The eye tracker on `/user/head` isn't
+gated this way, which is why gaze has always worked. `steamvr.globalActionSetPriority` (off on the
+Frame) isn't what blocks it.
+
+The way in is the same one Steam's own panels use. SteamVR on the Frame reuses OpenVR's old
+overlay flag bit 4 (16) as `accept_gamepad_focus_vrinput`; it's not in `openvr_capi.h`, so it's
+`overlay::ACCEPT_GAMEPAD_FOCUS_VRINPUT`, and surfaces ask for it with `Flag::VrInputFocus`. While
+an overlay with that flag holds focus, SteamVR gives its process the controllers. Where that comes
+from, all on the Frame:
+
+- `vrclient.so`'s overlay flag names, in bit order: `no_dashboard`, `accept_gamepad_focus_vrinput`,
+  ..., `no_back`, `accept_gamepad_focus_steaminput`.
+- The dashboard's input-focus code (`/opt/steamvr/resources/webinterface/dashboard`): a dashboard
+  overlay with `16 & unFlags` gets `vrClientPID` set to its process, which becomes the focus
+  entry's `unVRInputPID`, and the focus state keeps a single `m_unPIDForVRInput`.
+- Steam's streaming client, an overlay app with its own action manifest and Frame bindings, gets
+  the controllers this way.
+
+What it means for a game: while one of our flagged overlays holds focus, the game loses the
+buttons we've bound, exactly as it does while a Steam panel or the dashboard has focus. It gets
+them back when focus moves: a laser click on anything else, the dashboard closing, or our overlay
+hiding or dropping the flag. So the flag goes only on what reads controller actions, and only
+while it does (the daisy wheel while it's open). The remote screens never carry it, so clicking a
+panel during a flat game doesn't take the controller.
+
+Read the actions at `nPriority` 0, as gaze does, and expect them inactive whenever we don't hold
+focus. Keep the manifest at version 0 and bind no grip (SteamVR keeps it for gamepad/hand mode).
+
+### Controller input: the headset check
+
+One run of `cc-hand-probe` answers what's still open: does a standalone overlay (not only a
+dashboard one) get the controllers on focus, and does SteamVR's laser still take A, B, X and the
+stick while we hold focus? It's one SteamVR connection, so one binding load. Run it from a
+build of this branch with no game running:
+
+```sh
+CC_PANELS_SOCKET=cc-hand-probe-test ./target/release/cc-hand-probe 180 | tee ~/cc-hand-probe.log
+```
+
+Two Command Center logos come up about 1 m ahead: "with flag" on the left and "no flag" on the
+right. There's also a "CC probe" tab in the dashboard. Each line of the log says whether the hand
+poses and skeletons are active, and what A, B, X and the right stick read. Lines starting with an
+overlay's name are what the laser sent it.
+
+- [ ] Before touching anything: everything reads `inactive` and `-`.
+- [ ] Laser-click "no flag", then press A, B, X and push the right stick: still `inactive`. That
+      shows the flag is what matters, not focus alone.
+- [ ] Laser-click "with flag", then do the same: the poses and skeletons go `ACTIVE`, and A, B, X
+      and the stick show `down` and move. If any `with flag: laser scroll` or `laser click`
+      lines show up as you press those buttons, the laser is still taking them too.
+- [ ] Open the dashboard on the CC probe tab and do the same: the same as "with flag".
+- [ ] Close the dashboard and click the room or a Steam panel: back to `inactive`.
+
 ## SteamVR's keyboard
 
 **Status (2026-10-29):** built and reviewed, not tested in the headset yet. That covers the typed

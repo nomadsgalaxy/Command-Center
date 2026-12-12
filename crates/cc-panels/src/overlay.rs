@@ -89,7 +89,16 @@ pub enum Flag {
     /// EnableControlBar and EnableControlBarClose: SteamVR's bar under the dashboard tab.
     ControlBar,
     ControlBarClose,
+    /// The Frame's accept_gamepad_focus_vrinput: while this surface has SteamVR's input focus (a
+    /// laser click on it, or its dashboard tab open), the controllers' actions go to us instead of
+    /// the game. Without it an overlay app never gets /user/hand input on the Frame. Only on what
+    /// reads controller actions, and only while it does (docs/steamvr-integration.md).
+    VrInputFocus,
 }
+
+/// SteamVR on the Frame reuses OpenVR's old bit 4 (AcceptsGamepadEvents) for accept_gamepad_focus_vrinput.
+/// It isn't in openvr_capi.h: vrclient.so's flag-name table and the dashboard's `16 & unFlags` give it.
+pub const ACCEPT_GAMEPAD_FOCUS_VRINPUT: sys::VROverlayFlags = 1 << 4;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum InputMode {
@@ -170,6 +179,7 @@ impl Surfaces for Live {
             Flag::IgnoreAlpha => sys::VROverlayFlags_IgnoreTextureAlpha,
             Flag::ControlBar => sys::VROverlayFlags_EnableControlBar,
             Flag::ControlBarClose => sys::VROverlayFlags_EnableControlBarClose,
+            Flag::VrInputFocus => ACCEPT_GAMEPAD_FOCUS_VRINPUT,
         };
         call!(ov, SetOverlayFlag, h.0, f, on);
     }
@@ -379,6 +389,17 @@ mod tests {
     use super::*;
 
     const M: Mat = [[1.0, 0.0, 0.0, 0.5], [0.0, 1.0, 0.0, 1.5], [0.0, 0.0, 1.0, -2.0]];
+
+    /// The Frame's VR-input focus flag reaches SteamVR as bit 4, on and off: without it a focused
+    /// overlay still gets no controller actions (vault Planning/Hand tracking.md, the probe runs).
+    #[test]
+    fn vr_input_focus_is_the_frames_bit_4() {
+        let _vr = crate::vr::fake::install(Default::default()); // vr::fake, not trace::fake_vr: the bins that include this file have no trace.rs
+        crate::vr::fake::take_calls();
+        Live.flag(crate::vr::Handle(5), Flag::VrInputFocus, true);
+        Live.flag(crate::vr::Handle(5), Flag::VrInputFocus, false);
+        assert_eq!(crate::vr::fake::take_calls(), ["SetOverlayFlag 5 16 true", "SetOverlayFlag 5 16 false"]);
+    }
 
     /// The fake reads back what was last written, and before that its fallbacks.
     #[test]

@@ -1,0 +1,68 @@
+{
+  "action_manifest_version": 0,
+  "controller_type": "frame_controller",
+  "description": "Command Center probe: the controllers' skeletons and raw poses, A, B, X and the right stick (no grip)",
+  "name": "Command Center hand probe",
+  "bindings": {
+    "/actions/hands": {
+      "skeleton": [
+        {
+          "path": "/user/hand/left/input/skeleton/left",
+          "output": "/actions/hands/in/hand_left"
+        },
+        {
+          "path": "/user/hand/right/input/skeleton/right",
+          "output": "/actions/hands/in/hand_right"
+        }
+      ],
+      "poses": [
+        {
+          "path": "/user/hand/left/pose/raw",
+          "output": "/actions/hands/in/pose_left"
+        },
+        {
+          "path": "/user/hand/right/pose/raw",
+          "output": "/actions/hands/in/pose_right"
+        }
+      ],
+      "sources": [
+        {
+          "path": "/user/hand/right/input/a",
+          "mode": "button",
+          "inputs": {
+            "click": {
+              "output": "/actions/hands/in/a"
+            }
+          }
+        },
+        {
+          "path": "/user/hand/right/input/b",
+          "mode": "button",
+          "inputs": {
+            "click": {
+              "output": "/actions/hands/in/b"
+            }
+          }
+        },
+        {
+          "path": "/user/hand/right/input/x",
+          "mode": "button",
+          "inputs": {
+            "click": {
+              "output": "/actions/hands/in/x"
+            }
+          }
+        },
+        {
+          "path": "/user/hand/right/input/thumbstick",
+          "mode": "joystick",
+          "inputs": {
+            "position": {
+              "output": "/actions/hands/in/stick"
+            }
+          }
+        }
+      ]
+    }
+  }
+}

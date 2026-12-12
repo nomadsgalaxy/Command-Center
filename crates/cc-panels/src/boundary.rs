@@ -23,6 +23,7 @@ const SIDE: &[&str] = &["vr.rs", "overlay.rs", "stage.rs", "texture.rs", "keyboa
 const WHOLE: &[(&str, &str)] = &[
     ("tab.rs", "the dashboard tab's own program: SteamVR's app manifest and autostart, before any backend runs"),
     ("bin/cc-win-spike.rs", "the window spike, a program of its own with its own queue; it moves onto the backend's path later"),
+    ("bin/cc-hand-probe.rs", "the controller-input probe, a program of its own that asks SteamVR directly what reaches an overlay app"),
     ("boundary.rs", "this file: its lists are nothing but the names"),
 ];
 
