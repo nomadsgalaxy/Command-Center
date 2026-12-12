@@ -238,8 +238,8 @@ eight a core) and rarely hands freed memory back from them.
   PSS plus swap with `tools/ccmem.sh`, at the same age and with the same windows as the baseline
   in `tools/README.md`.
 
-Two processes in the Desktop session do nothing for us, so `cc-home` stops them in the session's
-own config (`SESSION_CONFIG` in `crates/cc-home/src/session.rs`):
+Three processes in the Desktop session aren't worth their memory, so `cc-home` stops them in the
+session's own config (`SESSION_CONFIG` in `crates/cc-home/src/session.rs`):
 
 - **KRunner's file search** (`baloorunner`, 54 MB PSS when it was running): it searches Baloo's
   index, which this session turns off. `krunnerrc [Plugins] baloosearchEnabled=false`.
@@ -247,5 +247,7 @@ own config (`SESSION_CONFIG` in `crates/cc-home/src/session.rs`):
   menu applet, and the Desktop's panel doesn't have one. An `autostart/gmenudbusmenuproxy.desktop`
   with `Hidden=true` hides the one in `/etc/xdg/autostart`.
 
-DiscoverNotifier (28 MB plus 71 MB swapped, and an update check 20 s after every open) stays,
-because it's what says a Flatpak update is waiting.
+- **Discover's update notifier** (`DiscoverNotifier`, 28 MB PSS plus 71 MB swapped, and an update
+  check 20 s after every open). It's what says a Flatpak update is waiting, and I decided on
+  2026-12-12 that I don't need that pop-up in the Desktop. Discover itself still shows updates
+  when you open it. Same `Hidden=true` override, for `org.kde.discover.notifier.desktop`.

@@ -617,7 +617,9 @@ fn plasma() -> Command {
 /// drive mounts, where each file read can download the file. And two things nobody here uses
 /// (docs/efficiency-plan.md, Memory): KRunner's file search, which reads the index we just turned
 /// off (baloorunner held 54 MB), and the global-menu proxy, for a global menu the Desktop's panel
-/// doesn't have (47 MB with its swap). Hidden=true in our autostart hides /etc/xdg/autostart's.
+/// doesn't have (47 MB with its swap). And Discover's update notifier (about 100 MB, most of it
+/// swapped, plus a check 20 s after every open): I'd rather not have Flatpak update pop-ups here
+/// (2026-12-12). Hidden=true in our autostart hides /etc/xdg/autostart's.
 pub const SESSION_CONFIG: &[(&str, &str, &str, &str)] = &[
     ("kwinrc", "Windows", "FocusPolicy", "ClickToFocus"),
     ("kwinrc", "EdgeBarrier", "EdgeBarrier", "0"),
@@ -625,6 +627,7 @@ pub const SESSION_CONFIG: &[(&str, &str, &str, &str)] = &[
     ("baloofilerc", "Basic Settings", "Indexing-Enabled", "false"),
     ("krunnerrc", "Plugins", "baloosearchEnabled", "false"),
     ("autostart/gmenudbusmenuproxy.desktop", "Desktop Entry", "Hidden", "true"),
+    ("autostart/org.kde.discover.notifier.desktop", "Desktop Entry", "Hidden", "true"),
 ];
 
 /// KWin's arguments for the headless screens. plasma-session runs kwin_wayland_wrapper from PATH,
@@ -1028,8 +1031,12 @@ mod tests {
         let p = plasma();
         assert_eq!((p.get_program(), p.get_args().collect::<Vec<_>>()), ("dbus-run-session".as_ref(), vec!["startplasma-wayland".as_ref()]));
         assert!(p.get_envs().any(|(k, v)| k == "MALLOC_ARENA_MAX" && v == Some("2".as_ref())), "Plasma starts with two malloc arenas");
-        for want in [("krunnerrc", "Plugins", "baloosearchEnabled", "false"), ("autostart/gmenudbusmenuproxy.desktop", "Desktop Entry", "Hidden", "true")] {
-            assert!(SESSION_CONFIG.contains(&want), "{want:?}: the Desktop starts no file search and no global-menu proxy");
+        for want in [
+            ("krunnerrc", "Plugins", "baloosearchEnabled", "false"),
+            ("autostart/gmenudbusmenuproxy.desktop", "Desktop Entry", "Hidden", "true"),
+            ("autostart/org.kde.discover.notifier.desktop", "Desktop Entry", "Hidden", "true"),
+        ] {
+            assert!(SESSION_CONFIG.contains(&want), "{want:?}: the Desktop starts no file search, global-menu proxy or update notifier");
         }
         let m = "# c\nMESA_GL_VERSION_OVERRIDE=4.3\n\n#VK_ICD_FILENAMES=\"a\"\nVRCOMPOSITOR_TU_DEBUG=sysmem,preempt\nQ=\"x y\"\n";
         assert_eq!(assignments(m), [("MESA_GL_VERSION_OVERRIDE".into(), "4.3".into()), ("VRCOMPOSITOR_TU_DEBUG".into(), "sysmem,preempt".into()), ("Q".into(), "x y".into())]);
