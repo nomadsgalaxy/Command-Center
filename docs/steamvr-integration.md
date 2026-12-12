@@ -250,46 +250,53 @@ keyboard types into the field instead.
 
 ## The daisy wheel
 
-**Status (2026-12-12):** built, not tested in the headset yet.
+**Status (2026-12-12):** built, not tested in the headset yet. How it reads the stick (below) is
+the part nobody has seen working.
 
-The last button on the key strip, **Wheel**, swaps SteamVR's keyboard for a daisy wheel under
-the strip. You type with the sticks and buttons instead of aiming the laser, so your hands can
-stay in your lap. The strip's button says **Keys** while the wheel is open, and pressing it goes
-back to SteamVR's keyboard. Sticky Ctrl, Alt and Super work the same with either.
+The last button on the key strip, **Wheel**, swaps SteamVR's keyboard for a daisy wheel under the
+strip. You type by flicking a stick instead of aiming the laser at each key. The strip's button
+says **Keys** while the wheel is open, and pressing it goes back to SteamVR's keyboard. Sticky
+Ctrl, Alt and Super work the same with either.
 
-On the Frame's controllers, or a gamepad:
+How to type on it:
 
-| Control | What it does |
-|---|---|
-| Left stick | Picks one of the eight petals |
-| Y, B, A, X (right controller) | Types the petal's top, right, bottom or left character |
-| Left bumper | Backspace |
-| Right bumper | Space |
-| Left trigger, held | Numbers and symbols |
-| Right trigger, held | Capitals |
-| Right stick, pressed in | Enter |
-| Left d-pad | The arrow keys |
-| Menu or View | Closes the wheel |
+1. Rest the laser anywhere on the wheel (or on the panel you're typing to).
+2. Flick a stick toward a petal and let go. The petal lights up while you aim and stays chosen.
+3. Flick toward one of its four characters and let go. That character is typed.
+4. The row under the wheel, by laser: **abc**, **ABC** (capitals for one character), **123**
+   (numbers and symbols until you pick another set), **Space**, **Erase** (Backspace, but with a petal
+   chosen it lets go of the petal first), **Enter** and **Close**.
+5. Shortcuts: a right click (the left stick pressed in, or the bumper with Command Center's
+   bumper binding) is Erase, and a middle click (X) is Space.
 
-The petals are laid out by how often letters come up in English: the eight commonest letters
-sit under A, then the next eight under X, then B, then Y. Between the three sets (letters,
-capitals, numbers and symbols) every printable ASCII character is on the wheel.
+The petals are laid out by how often letters come up in English: the eight commonest letters sit
+at the bottom of each petal, then the next eight on the left, then right, then top. Between the
+three sets every printable ASCII character is on the wheel.
 
-Controllers without four face buttons on one hand (Index, Quest) pick the character with the
-right stick instead, and the right trigger types it. There, B is Backspace, A is Space, the left
-trigger held is capitals and the left bumper held is numbers and symbols. Only the Frame's
-controllers and gamepads get a default binding, so on anything else you'd bind Command Center's
-"daisy wheel" actions in SteamVR's controller bindings first.
+**Why flicks and not the face buttons.** An OpenVR overlay app on the Frame gets no controller
+input from its own action sets. The hand-tracking probe (2026-12-12, three runs) bound pose and
+skeleton actions on `/user/hand/*` at priority 0, and they stayed inactive with no error. That's
+proven. Turning on SteamVR's "global input from overlays" setting might change it, but it changes
+how games get their controllers, so it's off. What an overlay does get is SteamVR's laser mouse on
+the overlay the laser points at: left, right and middle clicks, and scrolls, which SteamVR's own
+Frame binding puts on both thumbsticks. A scroll doesn't say which stick it came from, and the
+laser mouse has only three buttons, so a petal's character can't be a face button. It's a second
+flick of the same stick.
 
-How it reads the controllers: through an action set of its own (`/actions/wheel` in
-`crates/cc-panels/actions/`) that's only active while the wheel is open, at priority 0, so a game
-still gets every input. The grip isn't bound, since SteamVR keeps it on the Frame. SteamVR's laser
-mouse also uses the sticks (scrolling) and A, B and X (home, back and middle click) on whatever
-the laser points at, so while the wheel is open its panel ignores the laser's scrolls and middle
-and back clicks. Left and right clicks still work.
+What isn't proven yet:
 
-It closes the same ways SteamVR's keyboard does (a real key, the panel disconnecting), plus Menu
-or View, and when a VR game starts. Closing lets go of any sticky modifier.
+- That pushing a stick sends our overlays scrolls on the Frame at all, and that left and right
+  come through as well as up and down. SteamVR's binding says so, but nothing of ours has shown
+  it in the headset (the panels only ever used up and down).
+- Which way is up. `wheel::UP` and `wheel::RIGHT` are guesses. If the lit petal moves the wrong
+  way, flip the one that's wrong.
+- That X sends a middle click and the left stick pressed in sends a right click. SteamVR's
+  binding says so too.
+
+While the wheel is open, its panel gives the laser's scrolls and right and middle clicks to the
+wheel instead of the remote. Left clicks still go through. It closes the same ways SteamVR's
+keyboard does (a real key, the panel disconnecting), plus its Close button. Closing lets go of
+any sticky modifier.
 
 ## Notifications
 
@@ -356,12 +363,12 @@ The daisy wheel:
 
 - [ ] Wheel on the strip closes SteamVR's keyboard and shows the wheel under the strip. Keys
       brings SteamVR's keyboard back, and a sticky Ctrl set before the swap is still lit.
-- [ ] Type `hello world` and a hostname with a dot and a dash into a terminal. Backspace, Enter
-      and the d-pad arrows work.
-- [ ] Holding the left trigger shows `123`, the right trigger `ABC`, and each types from that set.
-- [ ] With the laser resting on the panel, pushing a stick doesn't scroll it, and A, B and X
-      don't click on it.
-- [ ] With a flat game open behind the Desktop, the game doesn't react while you type on the wheel.
-- [ ] A real key press closes it. So does Menu or View. Nothing stays pressed afterwards.
-- [ ] A gamepad paired to the Frame types on the wheel too, if SteamVR shows it as a gamepad.
-- [ ] `vrserver.txt` has no "Too many binding loads" after a few Desktop restarts.
+- [ ] With the laser on the wheel, pushing a stick lights a petal. Up, down, left, right and the
+      diagonals all work, and the lit petal is the one the stick points at (if it isn't, note
+      which way it's off). If nothing lights at all, the laser's scrolls don't reach overlays from
+      the sticks and the wheel needs another route.
+- [ ] Two flicks type a character into a terminal. Type `hello world` and a hostname with a dot.
+- [ ] abc, ABC (one capital, then back to lowercase), 123, Space, Erase, Enter and Close work by
+      laser. The left stick pressed in deletes and X types a space, if those clicks arrive.
+- [ ] With the laser on the panel instead, flicks still type, and the remote doesn't scroll.
+- [ ] A real key press closes it. Nothing stays pressed afterwards.

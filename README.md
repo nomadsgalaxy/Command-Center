@@ -108,10 +108,10 @@ updates, `--remove --yes` removes, and `--dry-run` only says what it would do.
   The typing and the shortcuts (Ctrl, Alt, Super on our key strip) haven't been tested in the
   headset yet.
 - **The daisy wheel:** the key strip's Wheel button swaps SteamVR's keyboard for a wheel you type
-  on with the sticks and buttons, no laser needed: the left stick picks a petal, and A, B, X or Y
-  types the character on that side of it. It works with the Frame's controllers and gamepads.
-  [More in docs/steamvr-integration.md](docs/steamvr-integration.md#the-daisy-wheel). Not tested
-  in the headset yet.
+  on by flicking a stick: one flick picks a petal, the next picks its character. It reads the
+  stick through SteamVR's laser scrolling, since overlay apps get no controller input of their own
+  on the Frame. [More in docs/steamvr-integration.md](docs/steamvr-integration.md#the-daisy-wheel).
+  Not tested in the headset yet, and whether the sticks' scrolls reach it is the open question.
 - **Notifications:** pairing results, errors, and a computer's screen sharing going down or
   coming back show as notifications in the headset. `"notifications": false` in settings.json
   turns them off.

@@ -87,12 +87,12 @@ root. When this file and the code disagree, the code wins, and this file should 
 | `tab.rs` | `cc-panels --tab`: the dashboard tab while the Desktop is closed (SteamVR starts it from command-center.vrmanifest), and registering that manifest (`--register-tab`, `ensure_registered` at the Desktop's start). |
 | `power.rs` | The Frame's performance profile through steamos-manager (`PerformanceProfile1`, user bus): Powersave while the Desktop is closed (the tab's process) or the headset's off (the Desktop), never in a game, the found profile put back, hands off when someone else changes it (thread `cc-power`). |
 | `osk.rs` | SteamVR's keyboard for typing to a panel from a controller (the card's keyboard button), the key strip with the keys it lacks, and the daisy wheel it swaps to. |
-| `wheel.rs` | The daisy wheel with no SteamVR in it: the layout, the stick sectors, what each press types, and its drawing. |
+| `wheel.rs` | The daisy wheel with no SteamVR in it: the layout, flicks from the laser's scrolls, what each one types, and its drawing. |
 | `notify.rs` | Notifications: pairing results, errors and host health, sent to org.freedesktop.Notifications on the Frame's main user bus (thread `cc-notify`), rate-limited, with SteamVR's toast as the fallback. |
 | `back.rs` | Dim backs for panels seen from behind, one flat overlay each. |
 | `kvm.rs` | Our mice and keyboards (evdev grab, `input_loop` thread `cc-input`): the 3D pointer ray (`mv`, `land`), click to type (`set_engaged`, `type_to`), Right Ctrl chords, gaze lock, text fields for the control windows. Given back to the Frame under a game or with the headset off (`set_yielded`, main.rs `input_owner`). |
 | `laser.rs` | The SteamVR laser off our panels: which hand to lease, raw-space poses, the lease protocol to cc_pointer (`lease_thread`, thread `cc-lease`), `Beam` for the dot. |
-| `gaze.rs` | Eye tracking through the eyetracking action (which panel you look at), at action set priority 0. It logs once if valid samples stop. Also the daisy wheel's sticks and buttons (`Input::pad`), through a second action set that's only active while the wheel is open. |
+| `gaze.rs` | Eye tracking through the eyetracking action (which panel you look at), at action set priority 0. It logs once if valid samples stop. |
 | `handoff.rs` | Stepping aside for a game, VR or 2D: the thread that spots a 2D Steam game from gamescope's X server, and `Handoff`, the state the main loop asks every tick (who has the input, when the panels hide and come back). |
 | `attention.rs` | Per-panel stream rates: full where you look, a few fps in view, paused when hidden, minimized, during a game or with the headset off (D-042). |
 | `gpu.rs` | GBM buffers imported into SteamVR (`Buffers::present`), `write`/`write_frame` from decode threads, `show_raw` (two buffers, no blink) for UI overlays. |
@@ -245,11 +245,10 @@ VNC is the same shape: `vnc.rs:run` → libvncclient update callbacks → `gpu::
    the panel, the session drops, or the keyboard closes. The Machines and Workspace fields skip
    SteamVR's keyboard while `keyboard_in_use` (a physical key in the last 60 s, `popup_ok(false)`);
    the panel's button always opens it (`popup_ok(true)`). The strip's last button swaps to the
-   daisy wheel (`OPEN`'s third field): `osk::Keys` closes SteamVR's keyboard, draws `wheel.rs`
-   under the strip, reads `Input::pad` each frame, and sends what `Wheel::step` gives through the
-   same `type_text` and `strip_key`. While it's open, `osk::event` drops the laser's scrolls and
-   middle and back clicks on that panel, which SteamVR's laser mouse puts on the same sticks and
-   buttons.
+   daisy wheel (`OPEN`'s third field): `osk::Keys` closes SteamVR's keyboard and draws `wheel.rs`
+   under the strip. The wheel reads no controller actions (an overlay app gets none on the Frame).
+   It takes the laser's scrolls and right and middle clicks from its own overlay and, through
+   `osk::event`, from its panel, and sends what `Wheel` makes of them through the same `type_text`.
 
 ### Window panels
 

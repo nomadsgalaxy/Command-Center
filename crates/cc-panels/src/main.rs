@@ -1259,7 +1259,7 @@ fn run() -> Result<(), String> {
         }
         laps.lap("grab");
         windows.tick(&mut grab);
-        keys.tick(&mut grab, gaze.as_ref().filter(|_| !gaze_off).map(|g| g as &dyn Input));
+        keys.tick(&mut grab);
         laps.lap("windows");
         bar.tick(&mut grab, &mut windows);
         laps.lap("taskbar");
