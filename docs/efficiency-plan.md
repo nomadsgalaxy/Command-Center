@@ -251,3 +251,31 @@ session's own config (`SESSION_CONFIG` in `crates/cc-home/src/session.rs`):
   check 20 s after every open). It's what says a Flatpak update is waiting, and I decided on
   2026-12-12 that I don't need that pop-up in the Desktop. Discover itself still shows updates
   when you open it. Same `Hidden=true` override, for `org.kde.discover.notifier.desktop`.
+
+## The main loop idles while a card only sits there (2026-12-12)
+
+Live on 2026-12-12, every five-second status line for minutes read `loop: 72.2 ticks/s, 100% at
+72 Hz; last kept there by a card (near, fading) or carrying`, even with the pointer asleep. A card
+counted as moving whenever it was wanted, so a laser resting near a panel, or one that had just
+left it (LINGER, or HOLD's 20 s when no FocusLeave comes), held the loop at the display's rate
+with nothing on screen changing. The main thread was at 2.8% of a core and 147 wakes a second.
+
+Now a slot keeps the display's rate while its card is carried or resized, while the card fades,
+while a laser's events arrive on the card (`grab.rs` `card_input`), and while a laser is on its
+picture, moving or not (`keeps_rate`, the picture bit of `focus`, until near's HOLD in case no
+FocusLeave comes). main.rs holds the rate for HOLD (500 ms) after the last of those.
+
+The picture keeps the rate because SteamVR's overlay events are polled and a controller doesn't
+wake the loop: on the idle tick, a click from a laser resting on a remote's screen would wait up
+to 40 ms. Aiming, holding still and clicking is the normal way to click, so that stays one frame.
+What idles is a card that's only shown: a laser resting on the card or just near the panel (its
+LINGER), with nothing on the card changing. The first hover on a card after half a second of
+stillness can show up to 40 ms late, and a click on the card after a rest can land up to 40 ms
+late. The pointer and everything else in main.rs' list keep the rate as before.
+
+**Check it:** with the Desktop open, the mouse asleep and a controller's laser resting on a card
+(or pointed at the room just off a panel), the status line should read well under 100% at the
+display's rate, and `tools/pthr.sh <pid> 30` should show the main thread near 25 wakes a second
+instead of about 147. Move the laser over a
+card's buttons: the highlight should follow as before. Rest the laser on a remote's screen: the
+status line stays at 100%, and a click on a small target lands as before.
