@@ -60,6 +60,7 @@ mod theme;
 mod trace;
 mod vnc;
 mod vr;
+mod wheel;
 mod windows;
 
 use freerdp_sys::{PTR_FLAGS_BUTTON1, PTR_FLAGS_BUTTON2, PTR_FLAGS_BUTTON3, PTR_FLAGS_DOWN, PTR_FLAGS_MOVE};
@@ -1258,7 +1259,7 @@ fn run() -> Result<(), String> {
         }
         laps.lap("grab");
         windows.tick(&mut grab);
-        keys.tick(&mut grab);
+        keys.tick(&mut grab, gaze.as_ref().filter(|_| !gaze_off).map(|g| g as &dyn Input));
         laps.lap("windows");
         bar.tick(&mut grab, &mut windows);
         laps.lap("taskbar");

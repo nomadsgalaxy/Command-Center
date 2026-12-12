@@ -14,12 +14,20 @@
 //! does the panel disconnecting, and a dropped session lets go of anything held. Closing lets go of every modifier we pressed. The Machines and
 //! Workspace windows open the same keyboard for their own fields and call `forget` first, so a
 //! physical key never closes theirs by mistake.
+//!
+//! The strip's last button swaps SteamVR's keyboard for the daisy wheel (wheel.rs), which types
+//! with the controllers' sticks and buttons and sits under the strip. It types through the same
+//! `type_text` and closes the same ways, plus Menu or View on a controller. While it's open the
+//! panel ignores the laser's scrolls and its middle and back clicks, which SteamVR's laser mouse
+//! also puts on the sticks and face buttons. The same button swaps back to SteamVR's keyboard.
 use crate::control::ui::{self, BTN_H, GAP, MPP, PAD, Px, SORT};
-use crate::events::{KeyboardEvent, PointerEvent, PointerKind, SurfaceEvent};
+use crate::events::{Button, KeyboardEvent, PointerEvent, PointerKind, SurfaceEvent};
+use crate::gaze::Input;
 use crate::grab::{Look, Paint, TagImg, line, over, rbox, tint};
 use crate::keyboard::{self, Keyboard, KeyboardMode};
 use crate::overlay::{Flag, InputMode, Overlays, Surfaces};
 use crate::poll::Pointing;
+use crate::wheel::{self, Wheel};
 use crate::{Panel, panel, theme, vr};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
@@ -28,8 +36,8 @@ use std::time::{Duration, Instant};
 /// panel's keyboard apart from a Command Center window's.
 const USER: u64 = 0x4343_4b42 << 32; // "CCKB"
 
-/// The panel the keyboard is open for, and when it opened.
-static OPEN: Mutex<Option<(usize, Instant)>> = Mutex::new(None);
+/// The panel the keyboard is open for, when it opened, and whether it's the daisy wheel.
+static OPEN: Mutex<Option<(usize, Instant, bool)>> = Mutex::new(None);
 /// Characters it couldn't type lately, and when the last one was, for the strip's line.
 static MISSED: Mutex<(usize, Option<Instant>)> = Mutex::new((0, None));
 const MISSED_FOR: Duration = Duration::from_secs(5); // how long the strip says so
@@ -43,7 +51,25 @@ pub fn missed(n: usize) {
 
 /// Whether the panel keyboard is open for panel i.
 pub fn open_for(i: usize) -> bool {
-    OPEN.lock().unwrap().is_some_and(|(j, _)| j == i)
+    OPEN.lock().unwrap().is_some_and(|(j, _, _)| j == i)
+}
+
+/// Whether the daisy wheel is open for panel i.
+fn wheel_for(i: usize) -> bool {
+    OPEN.lock().unwrap().is_some_and(|(j, _, w)| j == i && w)
+}
+
+/// Swaps panel i's keyboard for the wheel (on) or back to SteamVR's. Sticky modifiers stay.
+fn swap(i: usize, on: bool) {
+    if on {
+        if let Some(o) = OPEN.lock().unwrap().as_mut().filter(|o| o.0 == i) {
+            o.2 = true; // first, so SteamVR's Closed for it isn't taken as closing the wheel
+        }
+        keyboard::Live.close();
+        eprintln!("{}: daisy wheel open", panel(i).v.name);
+    } else {
+        show(panel(i));
+    }
 }
 
 /// A physical key went down after it opened (`at`). A key before it opened doesn't count: you
@@ -72,8 +98,10 @@ fn show(p: &Panel) {
     if let Err(e) = opened {
         eprintln!("{}: no SteamVR keyboard ({e})", p.v.name);
     } else {
-        closed(); // another panel's, if it was open there
-        *OPEN.lock().unwrap() = Some((p.index, Instant::now()));
+        if !open_for(p.index) {
+            closed(); // another panel's, if it was open there
+        }
+        *OPEN.lock().unwrap() = Some((p.index, Instant::now(), false));
         crate::kvm::lock().type_to(p.index);
         eprintln!("{}: SteamVR keyboard open", p.v.name);
     }
@@ -100,10 +128,11 @@ pub fn event(p: &Panel, e: &SurfaceEvent) -> bool {
             }
         }
         SurfaceEvent::Keyboard(KeyboardEvent::Done { user } | KeyboardEvent::Closed { user }) if ours(user) => {
-            if open_for(p.index) {
+            if open_for(p.index) && !wheel_for(p.index) {
                 closed();
             }
         }
+        SurfaceEvent::Pointer(PointerEvent { kind, .. }) if wheel_for(p.index) && laser_on_sticks(kind) => {}
         SurfaceEvent::Pointer(PointerEvent { kind: k @ (PointerKind::Down(_) | PointerKind::Up(_)), .. }) if open_for(p.index) => {
             crate::kvm::lock().click_mods(p.index, matches!(k, PointerKind::Down(_)));
             return false;
@@ -117,13 +146,23 @@ pub fn event(p: &Panel, e: &SurfaceEvent) -> bool {
     true
 }
 
+/// SteamVR's laser mouse puts these on the sticks and face buttons the wheel types with (its
+/// scroll sets, and A, B and X as home, back and middle click), so they'd reach the remote under
+/// the laser as you type.
+fn laser_on_sticks(kind: &PointerKind) -> bool {
+    matches!(kind, PointerKind::Scroll { .. } | PointerKind::Down(Button::Middle | Button::Other(_)) | PointerKind::Up(Button::Middle | Button::Other(_)))
+}
+
 // ------------------------------------------------------------------ the key strip
 
 /// The strip's buttons, left to right: what's on them, and the key they send. The last three
 /// are the sticky modifiers (kvm.rs MODS), 0 here.
 const KEYS: [(&str, u16); 9] = [("Esc", 1), ("Tab", 15), ("<", 105), ("^", 103), ("v", 108), (">", 106), ("Ctrl", 0), ("Alt", 0), ("Super", 0)];
 const BTN: f64 = 52.0; // a button's width, in ui.rs units
-const W: f64 = 2.0 * PAD + KEYS.len() as f64 * BTN + (KEYS.len() - 1) as f64 * GAP;
+/// The button after KEYS: the daisy wheel, or back to SteamVR's keyboard while it's open.
+const SWAP: usize = KEYS.len();
+const BUTTONS: usize = KEYS.len() + 1;
+const W: f64 = 2.0 * PAD + BUTTONS as f64 * BTN + (BUTTONS - 1) as f64 * GAP;
 const CY: f64 = PAD + BTN_H / 2.0; // the buttons' middle
 const LINE_Y: f64 = CY + BTN_H / 2.0 + 14.0; // the line about characters it couldn't type
 const H: f64 = LINE_Y + 10.0 + PAD;
@@ -135,7 +174,7 @@ fn span(b: usize) -> (f64, f64) {
 
 /// The button at (x, y), in units from the top left.
 fn hit(x: f64, y: f64) -> Option<usize> {
-    ((y - CY).abs() <= BTN_H / 2.0).then(|| (0..KEYS.len()).find(|&b| (span(b).0..=span(b).1).contains(&x))).flatten()
+    ((y - CY).abs() <= BTN_H / 2.0).then(|| (0..BUTTONS).find(|&b| (span(b).0..=span(b).1).contains(&x))).flatten()
 }
 
 /// What it's drawn from.
@@ -145,6 +184,7 @@ struct Key {
     latched: [bool; 3],
     missed: usize,
     us: bool, // the panel only takes a US keyboard's keys (Panel::text_mode)
+    wheel: bool,
     theme: u32,
 }
 
@@ -156,12 +196,12 @@ fn pixel(k: &Key, p: &Paint, ascii: Option<&TagImg>, x: f64, y: f64) -> Px {
         return ([0.0; 3], 0.0);
     }
     let mut out = (t.surface, inside);
-    for (b, (label, _)) in KEYS.iter().enumerate() {
+    for (b, label) in KEYS.iter().map(|k| k.0).chain([if k.wheel { "Keys" } else { "Wheel" }]).enumerate() {
         let (x0, x1) = span(b);
         if x < x0 - 7.0 || x > x1 + 7.0 {
             continue;
         }
-        let sticky = b >= KEYS.len() - 3 && k.latched[b + 3 - KEYS.len()];
+        let sticky = (KEYS.len() - 3..KEYS.len()).contains(&b) && k.latched[b + 3 - KEYS.len()];
         let look = if sticky {
             Look::Carry
         } else if k.hover == Some(b) {
@@ -190,27 +230,34 @@ pub struct Keys {
     ascii: Arc<Option<TagImg>>,
     hover: Option<usize>,
     painter: ui::Painter<Key>,
+    wheel: Option<vr::Handle>, // the daisy wheel's overlay, while it's open
+    state: Wheel,
+    wheel_painter: ui::Painter<wheel::Shown>,
+    reading: bool, // the pad is being read (Input::pad), so closing lets go of it
 }
 
 impl Keys {
     pub fn new(assets: &str) -> Keys {
-        Keys { ov: None, ascii: Arc::new(crate::load_tag(&format!("{assets}/ascii.rgba"))), hover: None, painter: ui::Painter::default() }
+        let ascii = Arc::new(crate::load_tag(&format!("{assets}/ascii.rgba")));
+        Keys { ov: None, ascii, hover: None, painter: ui::Painter::default(), wheel: None, state: Wheel::default(), wheel_painter: ui::Painter::default(), reading: false }
     }
 
-    /// True under a laser, so the loop keeps the display's rate.
+    /// True under a laser, or while the daisy wheel is open (it reads the sticks every frame), so
+    /// the loop keeps the display's rate.
     pub fn moving(&self) -> bool {
-        self.hover.is_some()
+        self.hover.is_some() || self.wheel.is_some()
     }
 
     /// Every frame: opens the keyboard for any panel whose button was pressed, closes it when a
     /// physical key goes down after it opened or the panel's session ends, and keeps the strip
-    /// under the panel it's open for.
-    pub fn tick(&mut self, grab: &mut crate::grab::Grab) {
+    /// under the panel it's open for. `input` reads the controllers for the daisy wheel: None
+    /// while a VR game runs (or with no action manifest), which closes the wheel.
+    pub fn tick(&mut self, grab: &mut crate::grab::Grab, input: Option<&dyn Input>) {
         for i in grab.take_keyboards() {
             show(panel(i));
         }
         let open = *OPEN.lock().unwrap();
-        if let Some((i, at)) = open {
+        if let Some((i, at, wheel)) = open {
             let p = panel(i);
             if !p.connected.load(std::sync::atomic::Ordering::Acquire) {
                 crate::kvm::lock().release_synth(); // its session dropped: nothing stays held for the next one
@@ -219,24 +266,29 @@ impl Keys {
                 Some("for the physical one")
             } else if !p.live() {
                 Some("as its panel disconnected")
+            } else if wheel && input.is_none() {
+                Some("with no controllers to read (a VR game, or no action manifest)")
             } else {
                 None
             };
             if let Some(why) = why {
-                keyboard::Live.close();
+                if !wheel {
+                    keyboard::Live.close(); // the wheel's isn't SteamVR's: that may be a window's field now
+                }
                 closed();
-                eprintln!("{}: SteamVR keyboard closed {why}", p.v.name);
+                eprintln!("{}: {} closed {why}", p.v.name, if wheel { "daisy wheel" } else { "SteamVR keyboard" });
             }
         }
         match (*OPEN.lock().unwrap(), self.ov) {
-            (Some((i, _)), Some((_, j))) if i == j => {}
+            (Some((i, _, _)), Some((_, j))) if i == j => {}
             (want, _) => {
                 self.close();
-                if let Some((i, _)) = want {
+                if let Some((i, _, _)) = want {
                     self.open(i);
                 }
             }
         }
+        self.wheel_tick(input);
         let Some((h, i)) = self.ov else { return };
         self.events(h, i);
         if let Some(pl) = crate::kvm::lock().place.get(i) {
@@ -246,13 +298,73 @@ impl Keys {
                 row[3] -= (pl.y[r] * drop - pl.z[r] * 0.005) as f32; // under the card, a hair in front
             }
             crate::overlay::Live.place_room(h, &m);
+            if let Some(wh) = self.wheel {
+                let drop = drop + (H + wheel::H) * MPP / 2.0 + 0.01; // under the strip
+                let mut m = pl.matrix();
+                for (r, row) in m.iter_mut().enumerate() {
+                    row[3] -= (pl.y[r] * drop - pl.z[r] * 0.005) as f32;
+                }
+                crate::overlay::Live.place_room(wh, &m);
+            }
         }
-        if crate::HIDDEN.load(std::sync::atomic::Ordering::Relaxed) {
-            crate::overlay::Live.hide(h)
-        } else {
-            crate::overlay::Live.show(h)
-        };
+        for h in [Some(h), self.wheel].into_iter().flatten() {
+            if crate::HIDDEN.load(std::sync::atomic::Ordering::Relaxed) {
+                crate::overlay::Live.hide(h)
+            } else {
+                crate::overlay::Live.show(h)
+            };
+        }
         self.paint(h, panel(i).accent);
+        if let Some(wh) = self.wheel {
+            let (ascii, p) = (self.ascii.clone(), Paint::new(&theme::get(), panel(i).accent));
+            let shown = wheel::Shown { petal: self.state.petal, slot: self.state.slot, set: self.state.set, scheme: self.state.scheme, theme: theme::generation() };
+            self.wheel_painter.paint(wh, shown, || {
+                move |_: Option<wheel::Shown>, px, k: &wheel::Shown| {
+                    let s = crate::taskbar::tex_scale(wheel::W, wheel::H, ui::SCALE);
+                    ui::redraw(px, ((wheel::W * s) as usize, (wheel::H * s) as usize), s, (wheel::W, wheel::H), None, |x, y| wheel::pixel(k, &p, (*ascii).as_ref(), x, y))
+                }
+            });
+        }
+    }
+
+    /// The daisy wheel: makes its overlay while it's open, reads the pad and types what it says.
+    fn wheel_tick(&mut self, input: Option<&dyn Input>) {
+        let open = *OPEN.lock().unwrap();
+        let Some((i, _, true)) = open else {
+            self.drop_wheel();
+            if let Some(n) = input.filter(|_| std::mem::take(&mut self.reading)) {
+                n.pad(false); // lets go of the controllers
+            }
+            return;
+        };
+        if self.wheel.is_none() {
+            match crate::surface::create(crate::surface::Kind::Keys, Some(i), "controlcenter.wheel", "Command Center daisy wheel") {
+                Ok(h) => {
+                    crate::overlay::Live.order(h, SORT);
+                    crate::overlay::Live.width(h, (wheel::W * MPP) as f32);
+                    self.wheel = Some(h);
+                }
+                Err(e) => eprintln!("daisy wheel: no overlay: {e}"),
+            }
+        }
+        let Some(pad) = input.and_then(|n| n.pad(true)) else { return };
+        self.reading = true;
+        for out in self.state.step(&pad) {
+            match out {
+                wheel::Out::Text(t) => {
+                    let n = crate::kvm::lock().type_text(i, &t);
+                    if n > 0 {
+                        missed(n);
+                    }
+                }
+                wheel::Out::Key(code) => crate::kvm::lock().strip_key(i, code),
+                wheel::Out::Close => {
+                    closed();
+                    eprintln!("{}: daisy wheel closed from the controller", panel(i).v.name);
+                    return;
+                }
+            }
+        }
     }
 
     fn open(&mut self, i: usize) {
@@ -283,6 +395,7 @@ impl Keys {
                 PointerKind::Move => self.hover = at,
                 PointerKind::Leave => self.hover = None,
                 PointerKind::Down(crate::events::Button::Left) => match at {
+                    Some(SWAP) => swap(i, !wheel_for(i)),
                     Some(b) if KEYS[b].1 != 0 => crate::kvm::lock().strip_key(i, KEYS[b].1),
                     Some(b) => {
                         let mut k = crate::kvm::lock();
@@ -299,7 +412,8 @@ impl Keys {
         let missed = crate::ffi::lock(&MISSED);
         let missed = if missed.1.is_some_and(|t| t.elapsed() < MISSED_FOR) { missed.0 } else { 0 };
         let us = self.ov.is_some_and(|(_, i)| panel(i).text_mode() == crate::kvm::TextMode::UsKeys);
-        let key = Key { hover: self.hover, latched: crate::kvm::lock().latched, missed, us, theme: theme::generation() };
+        let wheel = self.ov.is_some_and(|(_, i)| wheel_for(i));
+        let key = Key { hover: self.hover, latched: crate::kvm::lock().latched, missed, us, wheel, theme: theme::generation() };
         self.painter.paint(h, key, || {
             let (ascii, p) = (self.ascii.clone(), Paint::new(&theme::get(), accent));
             move |_: Option<Key>, px, k: &Key| {
@@ -309,7 +423,16 @@ impl Keys {
         });
     }
 
+    fn drop_wheel(&mut self) {
+        if let Some(h) = self.wheel.take() {
+            crate::gpu::forget(h);
+            crate::surface::destroy(h);
+            (self.state, self.wheel_painter) = (Wheel::default(), ui::Painter::default());
+        }
+    }
+
     pub fn destroy(&mut self) {
+        self.drop_wheel();
         self.close();
     }
 }
@@ -329,14 +452,43 @@ mod tests {
     }
 
     #[test]
+    fn closing_the_wheel_lets_go_of_the_sticky_modifiers() {
+        *OPEN.lock().unwrap() = Some((7, Instant::now(), true));
+        crate::kvm::lock().latched = [true, false, true]; // Ctrl and Super, waiting for the next key
+        assert!(wheel_for(7) && open_for(7) && !wheel_for(6));
+        closed(); // Menu on the controller, a physical key, the panel going away: they all end here
+        assert_eq!(crate::kvm::lock().latched, [false; 3]);
+        assert!(!open_for(7) && !wheel_for(7));
+    }
+
+    #[test]
+    fn the_wheel_keeps_the_lasers_stick_and_button_clicks_off_the_panel() {
+        use PointerKind as K;
+        for k in [
+            K::Scroll { dx: 0.0, dy: 1.0, smooth: false },
+            K::Scroll { dx: 0.3, dy: 0.0, smooth: true },
+            K::Down(Button::Middle),
+            K::Up(Button::Middle),
+            K::Down(Button::Other(4)),
+            K::Up(Button::Other(4)),
+        ] {
+            assert!(laser_on_sticks(&k), "{k:?}");
+        }
+        for k in [K::Move, K::Leave, K::Down(Button::Left), K::Up(Button::Left), K::Down(Button::Right)] {
+            assert!(!laser_on_sticks(&k), "{k:?} still reaches the panel");
+        }
+    }
+
+    #[test]
     fn the_strip_hits_each_key_where_its_drawn() {
-        for b in 0..KEYS.len() {
+        for b in 0..BUTTONS {
             let (x0, x1) = span(b);
             assert_eq!(hit((x0 + x1) / 2.0, CY), Some(b));
         }
         assert_eq!(hit(span(0).1 + GAP / 2.0, CY), None, "between keys");
         assert_eq!(hit(span(0).0 + 1.0, LINE_Y), None, "the line under them");
-        assert!(span(KEYS.len() - 1).1 + PAD <= W + 1e-9);
+        assert!(span(BUTTONS - 1).1 + PAD <= W + 1e-9);
+        assert_eq!(hit((span(SWAP).0 + span(SWAP).1) / 2.0, CY), Some(SWAP), "the wheel's button is last");
         assert_eq!(KEYS.iter().filter(|k| k.1 == 0).count(), crate::kvm::MODS.len(), "a toggle per sticky modifier");
     }
 

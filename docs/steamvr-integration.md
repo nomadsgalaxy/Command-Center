@@ -248,6 +248,49 @@ The text fields in the Machines and Workspace windows open SteamVR's keyboard wh
 them. If you've pressed a key on a real keyboard in the last minute, they don't, and the real
 keyboard types into the field instead.
 
+## The daisy wheel
+
+**Status (2026-12-12):** built, not tested in the headset yet.
+
+The last button on the key strip, **Wheel**, swaps SteamVR's keyboard for a daisy wheel under
+the strip. You type with the sticks and buttons instead of aiming the laser, so your hands can
+stay in your lap. The strip's button says **Keys** while the wheel is open, and pressing it goes
+back to SteamVR's keyboard. Sticky Ctrl, Alt and Super work the same with either.
+
+On the Frame's controllers, or a gamepad:
+
+| Control | What it does |
+|---|---|
+| Left stick | Picks one of the eight petals |
+| Y, B, A, X (right controller) | Types the petal's top, right, bottom or left character |
+| Left bumper | Backspace |
+| Right bumper | Space |
+| Left trigger, held | Numbers and symbols |
+| Right trigger, held | Capitals |
+| Right stick, pressed in | Enter |
+| Left d-pad | The arrow keys |
+| Menu or View | Closes the wheel |
+
+The petals are laid out by how often letters come up in English: the eight commonest letters
+sit under A, then the next eight under X, then B, then Y. Between the three sets (letters,
+capitals, numbers and symbols) every printable ASCII character is on the wheel.
+
+Controllers without four face buttons on one hand (Index, Quest) pick the character with the
+right stick instead, and the right trigger types it. There, B is Backspace, A is Space, the left
+trigger held is capitals and the left bumper held is numbers and symbols. Only the Frame's
+controllers and gamepads get a default binding, so on anything else you'd bind Command Center's
+"daisy wheel" actions in SteamVR's controller bindings first.
+
+How it reads the controllers: through an action set of its own (`/actions/wheel` in
+`crates/cc-panels/actions/`) that's only active while the wheel is open, at priority 0, so a game
+still gets every input. The grip isn't bound, since SteamVR keeps it on the Frame. SteamVR's laser
+mouse also uses the sticks (scrolling) and A, B and X (home, back and middle click) on whatever
+the laser points at, so while the wheel is open its panel ignores the laser's scrolls and middle
+and back clicks. Left and right clicks still work.
+
+It closes the same ways SteamVR's keyboard does (a real key, the panel disconnecting), plus Menu
+or View, and when a VR game starts. Closing lets go of any sticky modifier.
+
 ## Notifications
 
 Command Center tells you in the headset when:
@@ -308,3 +351,17 @@ desktop. For each of krdp and a VNC server, and for each host layout (US and Ger
       Unicode panels.
 - [ ] After a reconnect, an RDP panel's "as a US keyboard" note (or its absence) is the same as
       before (`rdp::unicode()` read again from the new connection).
+
+The daisy wheel:
+
+- [ ] Wheel on the strip closes SteamVR's keyboard and shows the wheel under the strip. Keys
+      brings SteamVR's keyboard back, and a sticky Ctrl set before the swap is still lit.
+- [ ] Type `hello world` and a hostname with a dot and a dash into a terminal. Backspace, Enter
+      and the d-pad arrows work.
+- [ ] Holding the left trigger shows `123`, the right trigger `ABC`, and each types from that set.
+- [ ] With the laser resting on the panel, pushing a stick doesn't scroll it, and A, B and X
+      don't click on it.
+- [ ] With a flat game open behind the Desktop, the game doesn't react while you type on the wheel.
+- [ ] A real key press closes it. So does Menu or View. Nothing stays pressed afterwards.
+- [ ] A gamepad paired to the Frame types on the wheel too, if SteamVR shows it as a gamepad.
+- [ ] `vrserver.txt` has no "Too many binding loads" after a few Desktop restarts.

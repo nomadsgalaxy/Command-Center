@@ -1,14 +1,54 @@
 {
   "default_bindings": [
-    { "controller_type": "frame_hmd", "binding_url": "bindings_frame_hmd.json" }
+    { "controller_type": "frame_hmd", "binding_url": "bindings_frame_hmd.json" },
+    { "controller_type": "frame_controller", "binding_url": "bindings_frame_controller.json" },
+    { "controller_type": "gamepad", "binding_url": "bindings_gamepad.json" }
   ],
   "action_sets": [
-    { "name": "/actions/gaze", "usage": "single" }
+    { "name": "/actions/gaze", "usage": "single" },
+    { "name": "/actions/wheel", "usage": "single" }
   ],
   "actions": [
-    { "name": "/actions/gaze/in/gaze", "type": "eyetracking" }
+    { "name": "/actions/gaze/in/gaze", "type": "eyetracking" },
+    { "name": "/actions/wheel/in/left_stick", "type": "vector2" },
+    { "name": "/actions/wheel/in/right_stick", "type": "vector2" },
+    { "name": "/actions/wheel/in/a", "type": "boolean" },
+    { "name": "/actions/wheel/in/b", "type": "boolean" },
+    { "name": "/actions/wheel/in/x", "type": "boolean" },
+    { "name": "/actions/wheel/in/y", "type": "boolean" },
+    { "name": "/actions/wheel/in/left_bumper", "type": "boolean" },
+    { "name": "/actions/wheel/in/right_bumper", "type": "boolean" },
+    { "name": "/actions/wheel/in/left_trigger", "type": "boolean" },
+    { "name": "/actions/wheel/in/right_trigger", "type": "boolean" },
+    { "name": "/actions/wheel/in/right_stick_click", "type": "boolean" },
+    { "name": "/actions/wheel/in/up", "type": "boolean" },
+    { "name": "/actions/wheel/in/down", "type": "boolean" },
+    { "name": "/actions/wheel/in/left", "type": "boolean" },
+    { "name": "/actions/wheel/in/right", "type": "boolean" },
+    { "name": "/actions/wheel/in/close", "type": "boolean" }
   ],
   "localization": [
-    { "language_tag": "en_US", "/actions/gaze": "Command Center gaze", "/actions/gaze/in/gaze": "Gaze" }
+    {
+      "language_tag": "en_US",
+      "/actions/gaze": "Command Center gaze",
+      "/actions/gaze/in/gaze": "Gaze",
+      "/actions/wheel": "Command Center daisy wheel",
+      "/actions/wheel/in/left_stick": "Left stick (petal)",
+      "/actions/wheel/in/right_stick": "Right stick",
+      "/actions/wheel/in/a": "A",
+      "/actions/wheel/in/b": "B",
+      "/actions/wheel/in/x": "X",
+      "/actions/wheel/in/y": "Y",
+      "/actions/wheel/in/left_bumper": "Left bumper",
+      "/actions/wheel/in/right_bumper": "Right bumper",
+      "/actions/wheel/in/left_trigger": "Left trigger",
+      "/actions/wheel/in/right_trigger": "Right trigger",
+      "/actions/wheel/in/right_stick_click": "Right stick click (Enter)",
+      "/actions/wheel/in/up": "Up",
+      "/actions/wheel/in/down": "Down",
+      "/actions/wheel/in/left": "Left",
+      "/actions/wheel/in/right": "Right",
+      "/actions/wheel/in/close": "Close the wheel"
+    }
   ]
 }
