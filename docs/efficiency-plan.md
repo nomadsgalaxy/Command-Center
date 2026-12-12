@@ -260,14 +260,22 @@ counted as moving whenever it was wanted, so a laser resting near a panel, or on
 left it (LINGER, or HOLD's 20 s when no FocusLeave comes), held the loop at the display's rate
 with nothing on screen changing. The main thread was at 2.8% of a core and 147 wakes a second.
 
-Now a card keeps the display's rate only while it's carried or resized, while it fades, or while a
-laser's events arrive on it (`grab.rs` `card_keeps_rate` and `card_input`). main.rs then holds the
-rate for HOLD (500 ms) after the last of those, so a laser moving across a card's buttons still
-lights them at the display's rate. A laser that comes to rest leaves the loop on its 40 ms idle
-tick, and the first hover after that shows up to one idle tick (40 ms) late. The pointer, a laser
-on a panel's picture and everything else in main.rs' list keep the rate as before.
+Now a slot keeps the display's rate while its card is carried or resized, while the card fades,
+while a laser's events arrive on the card (`grab.rs` `card_input`), and while a laser is on its
+picture, moving or not (`keeps_rate`, the picture bit of `focus`, until near's HOLD in case no
+FocusLeave comes). main.rs holds the rate for HOLD (500 ms) after the last of those.
 
-**Check it:** with the Desktop open, the mouse asleep and a controller's laser resting on a card,
-the status line should read well under 100% at the display's rate, and `tools/pthr.sh <pid> 30`
-should show the main thread near 25 wakes a second instead of about 147. Move the laser over a
-card's buttons: the highlight should follow as before.
+The picture keeps the rate because SteamVR's overlay events are polled and a controller doesn't
+wake the loop: on the idle tick, a click from a laser resting on a remote's screen would wait up
+to 40 ms. Aiming, holding still and clicking is the normal way to click, so that stays one frame.
+What idles is a card that's only shown: a laser resting on the card or just near the panel (its
+LINGER), with nothing on the card changing. The first hover on a card after half a second of
+stillness can show up to 40 ms late, and a click on the card after a rest can land up to 40 ms
+late. The pointer and everything else in main.rs' list keep the rate as before.
+
+**Check it:** with the Desktop open, the mouse asleep and a controller's laser resting on a card
+(or pointed at the room just off a panel), the status line should read well under 100% at the
+display's rate, and `tools/pthr.sh <pid> 30` should show the main thread near 25 wakes a second
+instead of about 147. Move the laser over a
+card's buttons: the highlight should follow as before. Rest the laser on a remote's screen: the
+status line stays at 100%, and a click on a small target lands as before.

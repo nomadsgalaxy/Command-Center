@@ -242,14 +242,9 @@ fn hovered(kind: crate::events::PointerKind, part: Option<Part>, was: Option<Par
     }
 }
 
-/// Whether slot i's card keeps main.rs at the display's rate this tick: while it's carried or
-/// resized, or while it fades in or out. A card that's just shown, with a laser resting near it
-/// or the mouse's cursor on its panel, doesn't: nothing on it changes, so the 40 ms idle tick is
-/// enough (live, 2026-12-12: a shown card held 72 ticks a second for minutes, 147 wakes/s). A laser
-/// working the card (poll_cards) brings the rate back, and keeps it for main.rs' HOLD after.
-fn card_keeps_rate(carried: bool, fade_before: f32, fade_after: f32) -> bool {
-    carried || fade_before != fade_after
-}
+/// focus' bits: a laser on a slot's picture, and on its card.
+const PICTURE: u8 = 1;
+const CARD: u8 = 2;
 
 /// The part of a card (for a w × h picture) at (u, v) from the picture's middle, held the same
 /// way as prefs.rs held(). A button, the bar or a corner counts where it actually is. On the
@@ -1302,11 +1297,11 @@ impl Grab {
         let S::Pointer(pe) = e else { return false };
         match pe.kind {
             P::Move | P::Enter => {
-                self.touch(i, 1, true);
+                self.touch(i, PICTURE, true);
                 false
             }
             P::Leave => {
-                self.touch(i, 1, false);
+                self.touch(i, PICTURE, false);
                 false
             }
             P::Up(_) => self.end_by(pe.from, k),
@@ -1384,31 +1379,37 @@ impl Grab {
             let Some(p) = self.owner(i) else { continue };
             {
                 while let Some(ev) = crate::poll::Live.next(p.card) {
-                    use crate::events::{Button, PointerKind as P, SurfaceEvent as S};
-                    let S::Pointer(pe) = ev else { continue };
-                    self.card_input = true; // a hover can change, so main.rs takes the display's rate
-                    let part = self.card_part(i, (pe.x, pe.y), k);
-                    match pe.kind {
-                        P::Move | P::Enter | P::Leave => {
-                            self.touch(i, 2, pe.kind != P::Leave);
-                            self.hover[i] = hovered(pe.kind, part, self.hover[i]);
-                        }
-                        P::Down(Button::Left) => {
-                            eprintln!("{}: card pressed by device {} on {part:?}", p.name, crate::stage::Live.label(pe.from));
-                            crate::windows::shell_outside(); // a click outside Plasma's open popup
-                            if crate::stage::Live.is_controller(pe.from) && k.awake {
-                                k.set_awake(false); // whichever device was pressed last is primary (R-2)
-                            }
-                            self.press(i, part, pe.from, k, s);
-                        }
-                        P::Up(_) => {
-                            self.end_by(pe.from, k);
-                        }
-                        P::Scroll { dy, smooth: false, .. } => self.scroll(i, dy as f64, k, s),
-                        _ => {}
+                    if let crate::events::SurfaceEvent::Pointer(pe) = ev {
+                        self.card_event(i, &pe, k, s);
                     }
                 }
             }
+        }
+    }
+
+    /// One laser event on slot i's card.
+    fn card_event(&mut self, i: usize, pe: &crate::events::PointerEvent, k: &mut Kvm, s: &mut impl Stage) {
+        use crate::events::{Button, PointerKind as P};
+        self.card_input = true; // a hover can change, so main.rs takes the display's rate
+        let part = self.card_part(i, (pe.x, pe.y), k);
+        match pe.kind {
+            P::Move | P::Enter | P::Leave => {
+                self.touch(i, CARD, pe.kind != P::Leave);
+                self.hover[i] = hovered(pe.kind, part, self.hover[i]);
+            }
+            P::Down(Button::Left) => {
+                eprintln!("{}: card pressed by device {} on {part:?}", self.owner(i).map_or("", |o| o.name), crate::stage::Live.label(pe.from));
+                crate::windows::shell_outside(); // a click outside Plasma's open popup
+                if crate::stage::Live.is_controller(pe.from) && k.awake {
+                    k.set_awake(false); // whichever device was pressed last is primary (R-2)
+                }
+                self.press(i, part, pe.from, k, s);
+            }
+            P::Up(_) => {
+                self.end_by(pe.from, k);
+            }
+            P::Scroll { dy, smooth: false, .. } => self.scroll(i, dy as f64, k, s),
+            _ => {}
         }
     }
 
@@ -1730,6 +1731,17 @@ impl Grab {
         self.refresh(k, now);
     }
 
+    /// Whether slot i keeps main.rs at the display's rate this tick, its fade having stepped from
+    /// `before`: while it's carried or resized, while its card fades, and while a laser is on its
+    /// picture (until near's HOLD, in case no FocusLeave comes). SteamVR's overlay events are polled
+    /// and a controller doesn't wake the loop, so on the idle tick a click on a resting laser could
+    /// wait up to 40 ms. A card that's only shown, with a laser resting on it or near, doesn't keep
+    /// it (live, 2026-12-12: 72 ticks a second for minutes, 147 wakes/s); a laser's events on the
+    /// card do (card_input, in carry), for main.rs' HOLD after.
+    fn keeps_rate(&self, i: usize, before: f32, now: Instant) -> bool {
+        self.drags[i].is_some() || self.fade[i] != before || (self.focus[i] & PICTURE != 0 && self.near[i].is_some_and(|t| now < t))
+    }
+
     /// The carrying, resizing and bending: each held panel follows its device or laser, and a
     /// device that's gone untracked for LOST puts it down.
     fn carry(&mut self, k: &mut Kvm, s: &mut impl Stage, now: Instant) {
@@ -1918,7 +1930,7 @@ impl Grab {
                     }
                 }
             }
-            self.moving |= card_keeps_rate(self.drags[i].is_some(), before, self.fade[i]);
+            self.moving |= self.keeps_rate(i, before, now);
             if self.fade[i] != before || want || first || dim {
                 crate::overlay::Live.alpha(p.card, if dim { 0.0 } else { self.fade[i] });
             }
@@ -2286,16 +2298,6 @@ fn in_front(a: &Placement, ga: f64, b: &Placement, gb: f64, eye: &[f64; 3]) -> b
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    /// A card that's only shown lets the loop idle; carrying it or a fade keeps the display's rate.
-    #[test]
-    fn a_shown_card_lets_the_loop_idle() {
-        assert!(!card_keeps_rate(false, 1.0, 1.0), "shown and still");
-        assert!(!card_keeps_rate(false, 0.0, 0.0), "gone");
-        assert!(card_keeps_rate(false, 1.0, 1.0 - FADE_OUT), "fading out");
-        assert!(card_keeps_rate(false, 0.0, FADE_IN), "fading in");
-        assert!(card_keeps_rate(true, 1.0, 1.0), "carried");
-    }
 
     #[test]
     fn any_corner_resizes_about_the_centre() {
@@ -2752,6 +2754,44 @@ mod tests {
 
         fn is_move(g: &Grab) -> bool {
             matches!(g.drags[0], Some(Drag { mode: Mode::Move { .. }, .. }))
+        }
+
+        fn laser(kind: crate::events::PointerKind) -> crate::events::PointerEvent {
+            crate::events::PointerEvent { kind, x: 0.5, y: 0.5, from: HAND, age: 0.0 }
+        }
+
+        /// A laser resting on a panel's picture keeps the display's rate, so a click on it isn't left
+        /// waiting for the idle tick. One resting on (or near) a card that's only shown doesn't.
+        #[test]
+        fn a_laser_on_the_picture_keeps_the_rate_and_a_shown_card_doesnt() {
+            use crate::events::{PointerKind as P, SurfaceEvent as S};
+            let (mut g, mut k, _) = world(flat());
+            let now = Instant::now();
+            g.fade[0] = 1.0; // its card's shown, and still
+            assert!(!g.keeps_rate(0, 1.0, now), "nothing on it");
+            g.panel_event(0, &S::Pointer(laser(P::Move)), &mut k);
+            assert!(g.keeps_rate(0, 1.0, now), "a laser on the picture, resting (no more events)");
+            assert!(!g.keeps_rate(0, 1.0, now + HOLD + Duration::from_secs(1)), "...until near's HOLD, in case no FocusLeave comes");
+            g.panel_event(0, &S::Pointer(laser(P::Leave)), &mut k);
+            assert!(!g.keeps_rate(0, 1.0, now), "off the picture: near (LINGER) alone doesn't");
+            g.focus[0] = CARD;
+            g.near[0] = Some(now + HOLD);
+            assert!(!g.keeps_rate(0, 1.0, now), "a laser resting on the card");
+            assert!(g.keeps_rate(0, 1.0 - FADE_OUT, now), "a fade does");
+        }
+
+        /// A laser's event on a card keeps the display's rate for that tick (main.rs holds it after),
+        /// and a still one lets it go.
+        #[test]
+        fn a_laser_working_a_card_keeps_the_rate_for_its_tick() {
+            let (mut g, mut k, mut f) = world(flat());
+            g.carry(&mut k, &mut f, Instant::now());
+            assert!(!g.moving(), "nothing happening");
+            g.card_event(0, &laser(crate::events::PointerKind::Move), &mut k, &mut f);
+            g.carry(&mut k, &mut f, Instant::now());
+            assert!(g.moving(), "a move on the card");
+            g.carry(&mut k, &mut f, Instant::now());
+            assert!(!g.moving(), "and the next tick, with no event, doesn't");
         }
 
         #[test]
