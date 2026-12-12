@@ -597,6 +597,19 @@ pub fn assignments(text: &str) -> Vec<(String, String)> {
         .collect()
 }
 
+/// Plasma's session, with what it needs in its environment (and the environment session_body set).
+/// MALLOC_ARENA_MAX: glibc gives each thread that allocates its own 64 MB malloc arena (up to 8 a
+/// core), and memory freed in one rarely goes back. On 2026-12-12 plasmashell held 41 of them with
+/// 79 MB resident, and 653 MB in all. Two arenas keep that from piling up, and Plasma's threads
+/// seldom allocate at once, so they barely contend. Everything Plasma starts inherits it (apps
+/// opened in the Desktop too). KWin and Xwayland drop it: KWin has cap_sys_nice, so glibc runs it
+/// AT_SECURE and ignores the variable.
+fn plasma() -> Command {
+    let mut c = Command::new("dbus-run-session");
+    c.arg("startplasma-wayland").env("MALLOC_ARENA_MAX", "2");
+    c
+}
+
 /// KWin's arguments for the headless screens. plasma-session runs kwin_wayland_wrapper from PATH,
 /// which is how these get in.
 pub fn kwin_args(size: &str, rest: &[OsString]) -> Vec<OsString> {
@@ -816,7 +829,7 @@ fn session_body(home: &str, host: &str, runtime: &Path) -> Result<i32, i32> {
         std::env::set_var("FLATPAK_BWRAP", runtime.join("bin/flatpak-bwrap"));
     }
     // not exec, because the runtime dir gets cleaned up after
-    match Command::new("dbus-run-session").arg("startplasma-wayland").status() {
+    match plasma().status() {
         Ok(s) => Ok(code(s)),
         Err(e) => {
             eprintln!("dbus-run-session: {e}");
@@ -1004,6 +1017,9 @@ mod tests {
         assert_eq!(root_of(Path::new("/r/target/aarch64-unknown-linux-musl/release/cc-home")), Path::new("/r"));
         assert_eq!(root_of(Path::new("/usr/lib/command-center/cc-home")), Path::new("/usr/lib/command-center"));
         assert_eq!(kwin_args("2560x1440", &["--xwayland".into()]), ["--virtual", "--width", "2560", "--height", "1440", "--output-count", "3", "--no-lockscreen", "--xwayland"]);
+        let p = plasma();
+        assert_eq!((p.get_program(), p.get_args().collect::<Vec<_>>()), ("dbus-run-session".as_ref(), vec!["startplasma-wayland".as_ref()]));
+        assert!(p.get_envs().any(|(k, v)| k == "MALLOC_ARENA_MAX" && v == Some("2".as_ref())), "Plasma starts with two malloc arenas");
         let m = "# c\nMESA_GL_VERSION_OVERRIDE=4.3\n\n#VK_ICD_FILENAMES=\"a\"\nVRCOMPOSITOR_TU_DEBUG=sysmem,preempt\nQ=\"x y\"\n";
         assert_eq!(assignments(m), [("MESA_GL_VERSION_OVERRIDE".into(), "4.3".into()), ("VRCOMPOSITOR_TU_DEBUG".into(), "sysmem,preempt".into()), ("Q".into(), "x y".into())]);
     }

@@ -223,3 +223,17 @@ I wrote it during the audit, and it lives in the repo now as `tools/ccpower.sh`
     - S3: the headset off your head.
     - S4: a remote playing video.
   - **Pass:** VPH(S1) − VPH(S0) ≤ 0.5 W, S2 and S3 ≤ 0.2 W, S4 ≤ 1 W.
+
+## Memory (2026-12-12)
+
+The Frame has 15 GB, and the Desktop session (`cc-desktop`) held 2.4 GB of it after 2.5 hours,
+plus 0.85 GB swapped out. Plasma's shell was the biggest single process we start, at 310 to 653 MB
+PSS depending on when you look (the kernel swaps parts of it out), and `tools/ccmem.sh` shows 41
+glibc malloc heaps in it with 80 MB resident. glibc gives threads their own 64 MB heaps (up to
+eight a core) and rarely hands freed memory back from them.
+
+- **`MALLOC_ARENA_MAX=2`** for Plasma and everything it starts (`cc-home` `plasma()`). KWin and
+  Xwayland drop it, because KWin has `cap_sys_nice` and glibc ignores the variable for it. Expect
+  plasmashell's heaps to read 2, and up to most of those 80 MB to go. Judge it on plasmashell's
+  PSS plus swap with `tools/ccmem.sh`, at the same age and with the same windows as the baseline
+  in `tools/README.md`.
