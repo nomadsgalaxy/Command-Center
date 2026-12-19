@@ -74,7 +74,24 @@ impl Queue {
 impl Pointing for Live {
     fn next(&mut self, s: SurfaceId) -> Option<SurfaceEvent> {
         let mut e: vr::VREvent_t = Default::default();
-        call!(ov, PollNextOverlayEvent, s.0, &mut e, size_of::<vr::VREvent_t>() as u32).then(|| vr::surface_event(&e))
+        let ev = call!(ov, PollNextOverlayEvent, s.0, &mut e, size_of::<vr::VREvent_t>() as u32).then(|| vr::surface_event(&e))?;
+        if let SurfaceEvent::Pointer(crate::events::PointerEvent { kind: crate::events::PointerKind::Down(_), .. }) = ev {
+            first_press(e.trackedDeviceIndex);
+        }
+        Some(ev)
+    }
+}
+
+/// Says the first time each device's laser presses on one of our surfaces, with its controller
+/// type, so the log shows whose lasers reach us (a Steam Controller's through Controller Utils is
+/// `controllerutils_sc26`).
+fn first_press(dev: u32) {
+    static SEEN: std::sync::Mutex<u128> = std::sync::Mutex::new(0);
+    let bit = 1u128 << dev.min(127);
+    let mut seen = SEEN.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+    if *seen & bit == 0 {
+        *seen |= bit;
+        eprintln!("laser: the first press from device {dev} ({})", vr::controller_type(dev));
     }
 }
 

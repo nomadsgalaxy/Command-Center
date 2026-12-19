@@ -360,11 +360,20 @@ pub fn is_real_controller(i: u32) -> bool {
 /// With no tip, like our virtual pointer whose pose already is its laser, it's just the pose.
 /// The laser points along -z.
 pub fn laser_pose(dev: u32) -> Option<Mat> {
-    use std::collections::HashMap;
-    static TIPS: std::sync::Mutex<Option<HashMap<String, Mat>>> = std::sync::Mutex::new(None);
     let mut pose: [sys::TrackedDevicePose_t; 64] = std::array::from_fn(|_| Default::default());
     call!(sys, GetDeviceToAbsoluteTrackingPose, sys::ETrackingUniverseOrigin_TrackingUniverseStanding, 0.0, pose.as_mut_ptr(), 64);
     let d = pose.get(dev as usize).filter(|p| p.bPoseIsValid)?.mDeviceToAbsoluteTracking.m;
+    Some(match tip_of(dev) {
+        Some(tip) => crate::geometry::mul(&d, &tip),
+        None => d,
+    })
+}
+
+/// Where device dev's render model puts its tip, from its pose, if the model has one. Kept by
+/// model name once found; a model without one is asked again each time.
+fn tip_of(dev: u32) -> Option<Mat> {
+    use std::collections::HashMap;
+    static TIPS: std::sync::Mutex<Option<HashMap<String, Mat>>> = std::sync::Mutex::new(None);
     let mut buf = [0 as std::os::raw::c_char; 256];
     let mut err = 0;
     call!(sys, GetStringTrackedDeviceProperty, dev, sys::ETrackedDeviceProperty_Prop_RenderModelName_String, buf.as_mut_ptr(), buf.len() as u32, &mut err);
@@ -378,10 +387,7 @@ pub fn laser_pose(dev: u32) -> Option<Mat> {
             tips.insert(model.clone(), state.mTrackingToComponentLocal.m);
         }
     }
-    Some(match tips.get(&model) {
-        Some(tip) => crate::geometry::mul(&d, tip),
-        None => d,
-    })
+    tips.get(&model).copied()
 }
 
 fn string_prop(dev: u32, prop: sys::ETrackedDeviceProperty) -> String {
@@ -412,21 +418,31 @@ pub fn devices() -> Vec<String> {
         .collect()
 }
 
-/// A Frame controller's tip right now (what cc-tip sampled), for `hand` left, right or any:
-/// its standing-space position and which hand it is. The render model's name tells us the hand.
+/// A controller's tip right now (what cc-tip sampled), for `hand` left, right or any: its
+/// standing-space position and which hand it is, by its role. Only a controller whose render model
+/// has a tip counts: the Frame's do, and a Steam Controller (Controller Utils) doesn't, so its pose
+/// would put the "tip" in the middle of the controller.
 pub fn tip(hand: &str) -> Option<([f64; 3], &'static str)> {
     (0..sys::k_unMaxTrackedDeviceCount as u32).find_map(|i| {
         if !is_real_controller(i) || !call!(sys, IsTrackedDeviceConnected, i) {
             return None;
         }
-        let model = string_prop(i, sys::ETrackedDeviceProperty_Prop_RenderModelName_String);
-        let h = if model.contains("left") { "left" } else { "right" };
-        if !model.contains("frame_controller") || (hand != "any" && hand != h) {
+        let h = match call!(sys, GetControllerRoleForTrackedDeviceIndex, i) {
+            sys::ETrackedControllerRole_TrackedControllerRole_LeftHand => "left",
+            sys::ETrackedControllerRole_TrackedControllerRole_RightHand => "right",
+            _ => return None,
+        };
+        if (hand != "any" && hand != h) || tip_of(i).is_none() {
             return None;
         }
         let m = laser_pose(i)?;
         Some(([m[0][3] as f64, m[1][3] as f64, m[2][3] as f64], h))
     })
+}
+
+/// A device's controller type (`frame_controller`, `controllerutils_sc26`, `cc_pointer`), for the logs.
+pub fn controller_type(dev: u32) -> String {
+    string_prop(dev, sys::ETrackedDeviceProperty_Prop_ControllerType_String)
 }
 
 /// A fake SteamVR for tests (docs/vr-harness.md): OpenVR's own function tables, filled with
