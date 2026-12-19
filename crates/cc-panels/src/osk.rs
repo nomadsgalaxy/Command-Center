@@ -84,13 +84,20 @@ pub fn forget() {
     closed();
 }
 
+/// Whether a keyboard event's `user` is for panel i: the one we opened for it, or one another app
+/// opened on its overlay. Controller Utils' Steam + X opens SteamVR's keyboard for the overlay
+/// that has focus with a value of its own, and what's typed there is for this panel all the same.
+fn for_panel(user: u64, i: usize) -> bool {
+    user == USER | i as u64 || user >> 32 != USER >> 32
+}
+
 /// Handles e if it's the panel keyboard's, from p's overlay: true if it was. A laser click on the
 /// panel while it's open carries the sticky modifiers (false: the click goes on as usual), and the
 /// laser leaving the panel lets go of any it held.
 pub fn event(p: &Panel, e: &SurfaceEvent) -> bool {
     let ours = |user: &u64| *user == USER | p.index as u64;
     match e {
-        SurfaceEvent::Keyboard(KeyboardEvent::Char { user, text }) if ours(user) => {
+        SurfaceEvent::Keyboard(KeyboardEvent::Char { user, text }) if for_panel(*user, p.index) => {
             if let Some(text) = text {
                 let n = crate::kvm::lock().type_text(p.index, text);
                 if n > 0 {
@@ -318,6 +325,14 @@ impl Keys {
 mod tests {
     use super::*;
     use crate::vr::typed; // the translation decodes SteamVR's keyboard bytes with it
+
+    #[test]
+    fn a_keyboard_another_app_opened_on_a_panel_types_to_it() {
+        assert!(for_panel(USER | 2, 2), "ours, for this panel");
+        assert!(!for_panel(USER | 3, 2), "ours, for another panel");
+        assert!(for_panel(0, 2), "Controller Utils' Steam + X, or any other app's");
+        assert!(for_panel(0x1234_5678_9abc, 2));
+    }
 
     #[test]
     fn a_real_key_before_the_button_doesnt_close_it() {

@@ -32,7 +32,8 @@
 //!             (the 3x4 matrix cc-tip head printed), then milliseconds since cc-panels started; "error head untracked"
 //!             while it isn't tracked. There's no OpenVR connection per call, which matters since
 //!             the camera scan reads it twice per frame.
-//!   tip [left|right|any]   -> "ok x y z hand": a Frame controller's tip right now, in standing space
+//!   tip [left|right|any]   -> "ok x y z hand": a controller's tip right now, in standing space (one
+//!             whose render model has a tip: the Frame's, not a Steam Controller's)
 //!             (cc-home calibrate samples it over half a second. It's what cc-tip did, minus the
 //!             OpenVR connection per run)
 //!   devices   -> "ok" and a line per tracked device: class, hand role, connected, controller
@@ -393,7 +394,7 @@ pub fn command(cmd: &str, grab: &mut crate::grab::Grab, windows: &mut crate::win
         },
         Some("tip") => match crate::vr::tip(words.get(1).copied().unwrap_or("any")) {
             Some((p, hand)) => format!("ok {:.5} {:.5} {:.5} {hand}", p[0], p[1], p[2]),
-            None => "error no such Frame controller tracked".into(),
+            None => "error no controller with a tip tracked".into(),
         },
         Some("devices") => format!("ok\n{}", crate::vr::devices().join("\n")),
         Some("head") => match crate::stage::Live.head_now() {
